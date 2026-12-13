@@ -36,7 +36,7 @@
 ### วิธีที่ 1: ทดสอบบน Live URL ของผู้พัฒนา (กรณีกำหนดรหัสผ่านไว้แล้ว)
 - **URL หน้าเข้าสู่ระบบ:** ใช้ URL ของแอปที่เผยแพร่
 - **Admin Username (Email):** `admin@company.local`
-- **Admin Password:** `<ขอรับรหัสผ่านสำหรับผู้ตรวจงานจากเจ้าของโปรเจกต์>`
+- **Admin Password:** `Admin12342026$`
 - **บัญชีทดสอบบทบาทอื่น (หากเปิดใช้งาน Demo Accounts):**
   - **STAFF (ฝ่ายไอที):** `kittipong.staff@company.local`
   - **STAFF (ฝ่ายบัญชี):** `porntip.staff@company.local`
