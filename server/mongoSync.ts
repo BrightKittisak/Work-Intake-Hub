@@ -13,6 +13,7 @@ import type { SessionRecord, StoredAttachment, UserRecord } from './store';
 interface WorkspaceMetaDoc {
   _id: string;
   workspaceInitialized: boolean;
+  revision?: number;
   updatedAt: string;
 }
 
@@ -30,6 +31,7 @@ export class MongoPersistenceAdapter {
   private writeQueue: Promise<void> = Promise.resolve();
   private connected = false;
   private lastError: string | null = null;
+  private currentRevision = 0;
 
   constructor(
     private readonly uri: string,
@@ -42,6 +44,10 @@ export class MongoPersistenceAdapter {
 
   get connectionError(): string | null {
     return this.lastError;
+  }
+
+  getLocalRevision(): number {
+    return this.currentRevision;
   }
 
   async connectAndEnsureIndexes(): Promise<void> {
@@ -102,13 +108,30 @@ export class MongoPersistenceAdapter {
     return this.db.collection<T>(name);
   }
 
-  enqueue(task: () => Promise<void>): void {
-    if (!this.isConnected) return;
-    this.writeQueue = this.writeQueue
-      .then(task)
+  enqueue(task: () => Promise<void>, bumpRevision = true): Promise<void> {
+    if (!this.isConnected) return Promise.resolve();
+    const run = this.writeQueue
+      .then(async () => {
+        await task();
+        if (bumpRevision) {
+          const meta = await this.col<WorkspaceMetaDoc>('workspace_meta').findOneAndUpdate(
+            { _id: 'workspace' },
+            {
+              $inc: { revision: 1 },
+              $set: { updatedAt: new Date().toISOString() },
+            },
+            { upsert: true, returnDocument: 'after' },
+          );
+          if (meta && typeof meta.revision === 'number') {
+            this.currentRevision = Math.max(this.currentRevision, meta.revision);
+          }
+        }
+      })
       .catch((err) => {
         this.lastError = err instanceof Error ? err.message : 'MongoDB write error';
       });
+    this.writeQueue = run;
+    return run;
   }
 
   async flush(): Promise<void> {
@@ -125,9 +148,40 @@ export class MongoPersistenceAdapter {
     }
   }
 
+  async getRemoteRevision(): Promise<number | null> {
+    if (!this.isConnected) return null;
+    const meta = await this.col<WorkspaceMetaDoc>('workspace_meta').findOne(
+      { _id: 'workspace' },
+      { projection: { revision: 1 } },
+    );
+    return typeof meta?.revision === 'number' ? meta.revision : 0;
+  }
+
+  async getSessionById(sessionId: string): Promise<SessionRecord | null> {
+    if (!this.isConnected) return null;
+    const doc = await this.col<SessionDoc>('sessions').findOne({ id: sessionId });
+    if (!doc) return null;
+    const clean = stripMongoId(doc as unknown as Record<string, unknown>);
+    delete clean.expiresAtDate;
+    return clean as unknown as SessionRecord;
+  }
+
+  async deleteAuditLogsBefore(cutoffIso: string): Promise<number> {
+    if (!this.isConnected) return 0;
+    let deletedCount = 0;
+    await this.enqueue(async () => {
+      const res = await this.col<AuditLogEntry>('audit_logs').deleteMany({
+        timestamp: { $lt: cutoffIso },
+      });
+      deletedCount = res.deletedCount ?? 0;
+    }, true);
+    return deletedCount;
+  }
+
   async loadAll(): Promise<{
     hasExistingData: boolean;
     workspaceInitialized: boolean;
+    revision: number;
     users: UserRecord[];
     sessions: SessionRecord[];
     requests: EmployeeRequest[];
@@ -166,10 +220,13 @@ export class MongoPersistenceAdapter {
 
     const hasExistingData =
       meta !== null || usersRaw.length > 0 || requestsRaw.length > 0 || categoriesRaw.length > 0;
+    const revision = typeof meta?.revision === 'number' ? meta.revision : 0;
+    this.currentRevision = revision;
 
     return {
       hasExistingData,
       workspaceInitialized: Boolean(meta?.workspaceInitialized),
+      revision,
       users: usersRaw.map((d) => stripMongoId(d as unknown as Record<string, unknown>) as unknown as UserRecord),
       sessions: sessionsRaw.map((d) => {
         const clean = stripMongoId(d as unknown as Record<string, unknown>);
@@ -201,11 +258,13 @@ export class MongoPersistenceAdapter {
       {
         $set: {
           workspaceInitialized: data.workspaceInitialized,
+          revision: 1,
           updatedAt: new Date().toISOString(),
         },
       },
       { upsert: true },
     );
+    this.currentRevision = 1;
     if (data.users.length > 0) {
       await this.col<UserRecord>('users').insertMany(data.users.map((u) => ({ ...u })));
     }
@@ -226,8 +285,8 @@ export class MongoPersistenceAdapter {
     }
   }
 
-  setWorkspaceInitialized(initialized: boolean): void {
-    this.enqueue(async () => {
+  setWorkspaceInitialized(initialized: boolean): Promise<void> {
+    return this.enqueue(async () => {
       await this.col<WorkspaceMetaDoc>('workspace_meta').updateOne(
         { _id: 'workspace' },
         { $set: { workspaceInitialized: initialized, updatedAt: new Date().toISOString() } },
@@ -236,9 +295,9 @@ export class MongoPersistenceAdapter {
     });
   }
 
-  upsertUser(user: UserRecord): void {
+  upsertUser(user: UserRecord): Promise<void> {
     const snapshot = { ...user };
-    this.enqueue(async () => {
+    return this.enqueue(async () => {
       await this.col<UserRecord>('users').updateOne(
         { id: snapshot.id },
         { $set: snapshot },
@@ -247,28 +306,28 @@ export class MongoPersistenceAdapter {
     });
   }
 
-  upsertSession(session: SessionRecord): void {
+  upsertSession(session: SessionRecord, bumpRevision = true): Promise<void> {
     const doc: SessionDoc = {
       ...session,
       expiresAtDate: new Date(session.expiresAt),
     };
-    this.enqueue(async () => {
+    return this.enqueue(async () => {
       await this.col<SessionDoc>('sessions').updateOne(
         { id: doc.id },
         { $set: doc },
         { upsert: true },
       );
-    });
+    }, bumpRevision);
   }
 
-  deleteSession(sessionId: string): void {
-    this.enqueue(async () => {
+  deleteSession(sessionId: string): Promise<void> {
+    return this.enqueue(async () => {
       await this.col<SessionDoc>('sessions').deleteOne({ id: sessionId });
     });
   }
 
-  deleteSessionsForUser(userId: string, exceptSessionId?: string): void {
-    this.enqueue(async () => {
+  deleteSessionsForUser(userId: string, exceptSessionId?: string): Promise<void> {
+    return this.enqueue(async () => {
       if (exceptSessionId) {
         await this.col<SessionDoc>('sessions').deleteMany({
           userId,
@@ -280,9 +339,9 @@ export class MongoPersistenceAdapter {
     });
   }
 
-  upsertRequest(req: EmployeeRequest): void {
+  upsertRequest(req: EmployeeRequest): Promise<void> {
     const snapshot = structuredClone(req);
-    this.enqueue(async () => {
+    return this.enqueue(async () => {
       await this.col<EmployeeRequest>('requests').updateOne(
         { id: snapshot.id },
         { $set: snapshot },
@@ -291,15 +350,15 @@ export class MongoPersistenceAdapter {
     });
   }
 
-  deleteRequest(requestId: string): void {
-    this.enqueue(async () => {
+  deleteRequest(requestId: string): Promise<void> {
+    return this.enqueue(async () => {
       await this.col<EmployeeRequest>('requests').deleteOne({ id: requestId });
     });
   }
 
-  upsertCategory(category: CategoryDefinition): void {
+  upsertCategory(category: CategoryDefinition): Promise<void> {
     const snapshot = { ...category };
-    this.enqueue(async () => {
+    return this.enqueue(async () => {
       await this.col<CategoryDefinition>('categories').updateOne(
         { id: snapshot.id },
         { $set: snapshot },
@@ -308,9 +367,9 @@ export class MongoPersistenceAdapter {
     });
   }
 
-  upsertDepartment(department: DepartmentDefinition): void {
+  upsertDepartment(department: DepartmentDefinition): Promise<void> {
     const snapshot = { ...department };
-    this.enqueue(async () => {
+    return this.enqueue(async () => {
       await this.col<DepartmentDefinition>('departments').updateOne(
         { id: snapshot.id },
         { $set: snapshot },
@@ -319,9 +378,9 @@ export class MongoPersistenceAdapter {
     });
   }
 
-  upsertSop(sop: SOPItem): void {
+  upsertSop(sop: SOPItem): Promise<void> {
     const snapshot = structuredClone(sop);
-    this.enqueue(async () => {
+    return this.enqueue(async () => {
       await this.col<SOPItem>('sops').updateOne(
         { id: snapshot.id },
         { $set: snapshot },
@@ -330,9 +389,9 @@ export class MongoPersistenceAdapter {
     });
   }
 
-  upsertNotification(notification: NotificationItem): void {
+  upsertNotification(notification: NotificationItem): Promise<void> {
     const snapshot = { ...notification };
-    this.enqueue(async () => {
+    return this.enqueue(async () => {
       await this.col<NotificationItem>('notifications').updateOne(
         { id: snapshot.id },
         { $set: snapshot },
@@ -341,16 +400,16 @@ export class MongoPersistenceAdapter {
     });
   }
 
-  insertAuditLog(log: AuditLogEntry): void {
+  insertAuditLog(log: AuditLogEntry): Promise<void> {
     const snapshot = structuredClone(log);
-    this.enqueue(async () => {
+    return this.enqueue(async () => {
       await this.col<AuditLogEntry>('audit_logs').insertOne(snapshot);
     });
   }
 
-  upsertPdpaRequest(pdpa: PdpaDataRequest): void {
+  upsertPdpaRequest(pdpa: PdpaDataRequest): Promise<void> {
     const snapshot = { ...pdpa };
-    this.enqueue(async () => {
+    return this.enqueue(async () => {
       await this.col<PdpaDataRequest>('pdpa_requests').updateOne(
         { id: snapshot.id },
         { $set: snapshot },
@@ -359,9 +418,9 @@ export class MongoPersistenceAdapter {
     });
   }
 
-  upsertAttachment(attachment: StoredAttachment): void {
+  upsertAttachment(attachment: StoredAttachment): Promise<void> {
     const snapshot = { ...attachment };
-    this.enqueue(async () => {
+    return this.enqueue(async () => {
       await this.col<StoredAttachment>('attachments').updateOne(
         { id: snapshot.id },
         { $set: snapshot },
@@ -370,8 +429,8 @@ export class MongoPersistenceAdapter {
     });
   }
 
-  deleteAttachment(attachmentId: string): void {
-    this.enqueue(async () => {
+  deleteAttachment(attachmentId: string): Promise<void> {
+    return this.enqueue(async () => {
       await this.col<StoredAttachment>('attachments').deleteOne({ id: attachmentId });
     });
   }

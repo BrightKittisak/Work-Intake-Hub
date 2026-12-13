@@ -108,6 +108,7 @@ export interface EmployeeRequest {
   createdAt: string;
   updatedAt: string;
   resolvedAt?: string;
+  pdpaAnonymizedAt?: string;
   activities: ActivityItem[];
   comments: CommentItem[];
 }

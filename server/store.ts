@@ -20,7 +20,7 @@ import {
   UserRole,
 } from '../src/types/request';
 import type { MongoPersistenceAdapter } from './mongoSync';
-import { generateSecureId } from './security';
+import { generateSecureId, safeResolvePath } from './security';
 
 export interface UserRecord extends AuthUser {
   passwordHash: string;
@@ -45,6 +45,7 @@ export interface StoredAttachment {
   mimeType: string;
   sizeBytes: number;
   storagePath: string;
+  contentBase64?: string;
   uploadedBy: string;
   uploadedAt: string;
 }
@@ -98,6 +99,8 @@ export class AppStore {
   public attachments = new Map<string, StoredAttachment>();
   public readonly uploadDir: string;
   private mongoAdapter: MongoPersistenceAdapter | null = null;
+  private lastSyncCheckAt = 0;
+  private syncInFlight: Promise<void> | null = null;
 
   constructor(customUploadDir?: string) {
     this.uploadDir =
@@ -108,6 +111,50 @@ export class AppStore {
 
   getDbMode(): 'mongodb' | 'memory' {
     return this.mongoAdapter?.isConnected ? 'mongodb' : 'memory';
+  }
+
+  private applyLoadedSnapshot(existing: {
+    workspaceInitialized: boolean;
+    users: UserRecord[];
+    sessions: SessionRecord[];
+    requests: EmployeeRequest[];
+    categories: CategoryDefinition[];
+    departments: DepartmentDefinition[];
+    sops: SOPItem[];
+    notifications: NotificationItem[];
+    auditLogs: AuditLogEntry[];
+    pdpaRequests: PdpaDataRequest[];
+    attachments: StoredAttachment[];
+  }): void {
+    this.workspaceInitialized = existing.workspaceInitialized;
+    this.users.clear();
+    this.usersByEmail.clear();
+    for (const u of existing.users) {
+      this.users.set(u.id, u);
+      this.usersByEmail.set(u.email.toLowerCase(), u.id);
+    }
+    this.sessions.clear();
+    const now = Date.now();
+    for (const s of existing.sessions) {
+      if (s.expiresAt > now) {
+        this.sessions.set(s.id, s);
+      }
+    }
+    this.requests = existing.requests;
+    this.categories =
+      existing.categories.length > 0 ? existing.categories : structuredClone(SEED_CATEGORIES);
+    this.departments =
+      existing.departments.length > 0
+        ? existing.departments
+        : DEPARTMENTS.map((name, idx) => ({ id: `dept-${idx + 1}`, name, active: true }));
+    this.sops = existing.sops.length > 0 ? existing.sops : structuredClone(SEED_SOPS);
+    this.notifications = existing.notifications;
+    this.auditLogs = existing.auditLogs;
+    this.pdpaRequests = existing.pdpaRequests;
+    this.attachments.clear();
+    for (const att of existing.attachments) {
+      this.attachments.set(att.id, att);
+    }
   }
 
   async initMongoIfConfigured(): Promise<void> {
@@ -123,35 +170,7 @@ export class AppStore {
       const existing = await adapter.loadAll();
 
       if (existing.hasExistingData) {
-        this.workspaceInitialized = existing.workspaceInitialized;
-        this.users.clear();
-        this.usersByEmail.clear();
-        for (const u of existing.users) {
-          this.users.set(u.id, u);
-          this.usersByEmail.set(u.email.toLowerCase(), u.id);
-        }
-        this.sessions.clear();
-        const now = Date.now();
-        for (const s of existing.sessions) {
-          if (s.expiresAt > now) {
-            this.sessions.set(s.id, s);
-          }
-        }
-        this.requests = existing.requests;
-        this.categories =
-          existing.categories.length > 0 ? existing.categories : structuredClone(SEED_CATEGORIES);
-        this.departments =
-          existing.departments.length > 0
-            ? existing.departments
-            : DEPARTMENTS.map((name, idx) => ({ id: `dept-${idx + 1}`, name, active: true }));
-        this.sops = existing.sops.length > 0 ? existing.sops : structuredClone(SEED_SOPS);
-        this.notifications = existing.notifications;
-        this.auditLogs = existing.auditLogs;
-        this.pdpaRequests = existing.pdpaRequests;
-        this.attachments.clear();
-        for (const att of existing.attachments) {
-          this.attachments.set(att.id, att);
-        }
+        this.applyLoadedSnapshot(existing);
       } else {
         await adapter.seedInitialData({
           workspaceInitialized: this.workspaceInitialized,
@@ -165,6 +184,7 @@ export class AppStore {
       }
 
       this.mongoAdapter = adapter;
+      this.lastSyncCheckAt = Date.now();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unknown error';
       const hint = /tlsv1 alert internal error|SSL alert number 80/i.test(msg)
@@ -174,6 +194,52 @@ export class AppStore {
         `[AI Studio] MongoDB unavailable — falling back to in-memory storage: ${msg}${hint}`,
       );
       this.mongoAdapter = null;
+    }
+  }
+
+  async syncFromMongoIfStale(force = false): Promise<void> {
+    if (!this.mongoAdapter?.isConnected) return;
+    if (!force && Date.now() - this.lastSyncCheckAt < 800) {
+      return;
+    }
+    if (!this.syncInFlight) {
+      this.syncInFlight = (async () => {
+        try {
+          if (!this.mongoAdapter?.isConnected) return;
+          await this.mongoAdapter.flush();
+          const remoteRev = await this.mongoAdapter.getRemoteRevision();
+          this.lastSyncCheckAt = Date.now();
+          if (remoteRev !== null && remoteRev > this.mongoAdapter.getLocalRevision()) {
+            const snapshot = await this.mongoAdapter.loadAll();
+            this.applyLoadedSnapshot(snapshot);
+          }
+        } catch (err) {
+          console.warn(
+            '[Sync] MongoDB state refresh failed:',
+            err instanceof Error ? err.message : 'Unknown error',
+          );
+        } finally {
+          this.syncInFlight = null;
+        }
+      })();
+    }
+    await this.syncInFlight;
+  }
+
+  async resolveSessionAcrossInstances(sessionId: string): Promise<SessionRecord | undefined> {
+    const local = this.sessions.get(sessionId);
+    if (local) return local;
+    if (!this.mongoAdapter?.isConnected) return undefined;
+    try {
+      const remote = await this.mongoAdapter.getSessionById(sessionId);
+      if (!remote) return undefined;
+      this.sessions.set(remote.id, remote);
+      if (!this.users.has(remote.userId)) {
+        await this.syncFromMongoIfStale(true);
+      }
+      return remote;
+    } catch {
+      return undefined;
     }
   }
 
@@ -213,33 +279,34 @@ export class AppStore {
       if (!reqItem.attachment) continue;
       const ext = reqItem.attachment.mimeType === 'application/pdf' ? '.pdf' : '.jpg';
       const storagePath = path.join(this.uploadDir, `${reqItem.attachment.id}${ext}`);
+      const sampleBytes =
+        ext === '.pdf'
+          ? Buffer.from(
+              '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n',
+              'ascii',
+            )
+          : Buffer.from([
+              0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
+              0x01, 0x01, 0x00, 0x48, 0x00, 0x48, 0x00, 0x00, 0xff, 0xd9,
+            ]);
       try {
         if (!fs.existsSync(storagePath)) {
-          const sampleBytes =
-            ext === '.pdf'
-              ? Buffer.from(
-                  '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n',
-                  'ascii',
-                )
-              : Buffer.from([
-                  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
-                  0x01, 0x01, 0x00, 0x48, 0x00, 0x48, 0x00, 0x00, 0xff, 0xd9,
-                ]);
           fs.writeFileSync(storagePath, sampleBytes);
         }
-        this.attachments.set(reqItem.attachment.id, {
-          id: reqItem.attachment.id,
-          requestId: reqItem.id,
-          originalName: reqItem.attachment.originalName,
-          mimeType: reqItem.attachment.mimeType,
-          sizeBytes: reqItem.attachment.sizeBytes,
-          storagePath,
-          uploadedBy: reqItem.employeeId,
-          uploadedAt: reqItem.attachment.uploadedAt,
-        });
       } catch {
         // Ignore sample attachment disk write failure safely
       }
+      this.attachments.set(reqItem.attachment.id, {
+        id: reqItem.attachment.id,
+        requestId: reqItem.id,
+        originalName: reqItem.attachment.originalName,
+        mimeType: reqItem.attachment.mimeType,
+        sizeBytes: reqItem.attachment.sizeBytes,
+        storagePath,
+        contentBase64: sampleBytes.toString('base64'),
+        uploadedBy: reqItem.employeeId,
+        uploadedAt: reqItem.attachment.uploadedAt,
+      });
     }
 
     const envPasscode = process.env.ADMIN_BOOTSTRAP_PASSCODE?.trim();
@@ -257,9 +324,9 @@ export class AppStore {
     }
   }
 
-  setWorkspaceInitialized(value: boolean): void {
+  setWorkspaceInitialized(value: boolean): Promise<void> {
     this.workspaceInitialized = value;
-    this.mongoAdapter?.setWorkspaceInitialized(value);
+    return this.mongoAdapter?.setWorkspaceInitialized(value) ?? Promise.resolve();
   }
 
   createUserRecord(params: {
@@ -288,14 +355,14 @@ export class AppStore {
     };
     this.users.set(id, record);
     this.usersByEmail.set(normalizedEmail, id);
-    this.mongoAdapter?.upsertUser(record);
+    void this.mongoAdapter?.upsertUser(record);
     return record;
   }
 
-  saveUser(user: UserRecord): void {
+  saveUser(user: UserRecord): Promise<void> {
     this.users.set(user.id, user);
     this.usersByEmail.set(user.email.trim().toLowerCase(), user.id);
-    this.mongoAdapter?.upsertUser(user);
+    return this.mongoAdapter?.upsertUser(user) ?? Promise.resolve();
   }
 
   findUserByEmail(email: string): UserRecord | undefined {
@@ -303,80 +370,80 @@ export class AppStore {
     return id ? this.users.get(id) : undefined;
   }
 
-  saveSession(session: SessionRecord): void {
+  saveSession(session: SessionRecord, bumpRevision = true): Promise<void> {
     this.sessions.set(session.id, session);
-    this.mongoAdapter?.upsertSession(session);
+    return this.mongoAdapter?.upsertSession(session, bumpRevision) ?? Promise.resolve();
   }
 
-  removeSession(sessionId: string): void {
+  removeSession(sessionId: string): Promise<void> {
     this.sessions.delete(sessionId);
-    this.mongoAdapter?.deleteSession(sessionId);
+    return this.mongoAdapter?.deleteSession(sessionId) ?? Promise.resolve();
   }
 
-  revokeUserSessions(userId: string, exceptSessionId?: string): void {
+  revokeUserSessions(userId: string, exceptSessionId?: string): Promise<void> {
     for (const [sid, sess] of this.sessions.entries()) {
       if (sess.userId === userId && sid !== exceptSessionId) {
         this.sessions.delete(sid);
       }
     }
-    this.mongoAdapter?.deleteSessionsForUser(userId, exceptSessionId);
+    return this.mongoAdapter?.deleteSessionsForUser(userId, exceptSessionId) ?? Promise.resolve();
   }
 
-  saveRequest(req: EmployeeRequest, isNew = false): void {
+  saveRequest(req: EmployeeRequest, isNew = false): Promise<void> {
     if (isNew) {
       this.requests.unshift(req);
     }
-    this.mongoAdapter?.upsertRequest(req);
+    return this.mongoAdapter?.upsertRequest(req) ?? Promise.resolve();
   }
 
-  removeRequest(requestId: string): void {
+  removeRequest(requestId: string): Promise<void> {
     const idx = this.requests.findIndex((r) => r.id === requestId);
     if (idx !== -1) {
       this.requests.splice(idx, 1);
     }
-    this.mongoAdapter?.deleteRequest(requestId);
+    return this.mongoAdapter?.deleteRequest(requestId) ?? Promise.resolve();
   }
 
-  saveCategory(cat: CategoryDefinition): void {
-    this.mongoAdapter?.upsertCategory(cat);
+  saveCategory(cat: CategoryDefinition): Promise<void> {
+    return this.mongoAdapter?.upsertCategory(cat) ?? Promise.resolve();
   }
 
-  saveDepartment(dept: DepartmentDefinition, isNew = false): void {
+  saveDepartment(dept: DepartmentDefinition, isNew = false): Promise<void> {
     if (isNew) {
       this.departments.push(dept);
     }
-    this.mongoAdapter?.upsertDepartment(dept);
+    return this.mongoAdapter?.upsertDepartment(dept) ?? Promise.resolve();
   }
 
-  saveSop(sop: SOPItem, isNew = false): void {
+  saveSop(sop: SOPItem, isNew = false): Promise<void> {
     if (isNew) {
       this.sops.unshift(sop);
     }
-    this.mongoAdapter?.upsertSop(sop);
+    return this.mongoAdapter?.upsertSop(sop) ?? Promise.resolve();
   }
 
-  saveNotification(notif: NotificationItem, isNew = false): void {
+  saveNotification(notif: NotificationItem, isNew = false): Promise<void> {
     if (isNew) {
       this.notifications.unshift(notif);
     }
-    this.mongoAdapter?.upsertNotification(notif);
+    return this.mongoAdapter?.upsertNotification(notif) ?? Promise.resolve();
   }
 
-  savePdpaRequest(pdpa: PdpaDataRequest, isNew = false): void {
+  savePdpaRequest(pdpa: PdpaDataRequest, isNew = false): Promise<void> {
     if (isNew) {
       this.pdpaRequests.unshift(pdpa);
     }
-    this.mongoAdapter?.upsertPdpaRequest(pdpa);
+    return this.mongoAdapter?.upsertPdpaRequest(pdpa) ?? Promise.resolve();
   }
 
-  saveAttachment(att: StoredAttachment): void {
+  saveAttachment(att: StoredAttachment): Promise<void> {
     this.attachments.set(att.id, att);
-    this.mongoAdapter?.upsertAttachment(att);
+    return this.mongoAdapter?.upsertAttachment(att) ?? Promise.resolve();
   }
 
-  removeAttachment(attId: string): void {
+  removeAttachment(attId: string): Promise<void> {
     this.attachments.delete(attId);
-    this.mongoAdapter?.deleteAttachment(attId);
+    return this.mongoAdapter?.deleteAttachment(attId) ?? Promise.resolve();
   }
 
   listStaffDirectory(): Array<{ id: string; displayName: string; department: string }> {
@@ -414,6 +481,91 @@ export class AppStore {
     }
     this.mongoAdapter?.insertAuditLog(record);
     return record;
+  }
+
+  async enforcePdpaRetention(nowMs = Date.now()): Promise<{
+    anonymizedRequests: number;
+    prunedAuditLogs: number;
+    clearedAttachments: number;
+  }> {
+    const requestCutoffDate = new Date(nowMs);
+    requestCutoffDate.setUTCMonth(requestCutoffDate.getUTCMonth() - 24);
+    const requestCutoffMs = requestCutoffDate.getTime();
+
+    const auditCutoffDate = new Date(nowMs);
+    auditCutoffDate.setUTCMonth(auditCutoffDate.getUTCMonth() - 60);
+    const auditCutoffMs = auditCutoffDate.getTime();
+
+    let anonymizedRequests = 0;
+    let clearedAttachments = 0;
+    const nowIso = new Date(nowMs).toISOString();
+
+    for (const reqItem of this.requests) {
+      if (reqItem.pdpaAnonymizedAt) continue;
+      if (reqItem.status !== 'เสร็จสิ้น' && reqItem.status !== 'ยกเลิก') continue;
+      const closedMs = new Date(reqItem.resolvedAt ?? reqItem.updatedAt).getTime();
+      if (!Number.isFinite(closedMs) || closedMs >= requestCutoffMs) continue;
+
+      if (reqItem.attachment) {
+        const stored = this.attachments.get(reqItem.attachment.id);
+        if (stored) {
+          try {
+            const safePath = safeResolvePath(this.uploadDir, path.basename(stored.storagePath));
+            if (fs.existsSync(safePath)) {
+              fs.unlinkSync(safePath);
+            }
+          } catch {
+            // Ignore ephemeral disk cleanup failure safely
+          }
+          await this.removeAttachment(reqItem.attachment.id);
+          clearedAttachments += 1;
+        }
+        reqItem.attachment = null;
+      }
+
+      reqItem.employeeId = 'anonymized-retention';
+      reqItem.employeeName = 'ข้อมูลผู้แจ้งถูกทำลายตามนโยบาย PDPA';
+      reqItem.title = `[ข้อมูลคำขอครบกำหนดจัดเก็บ 24 เดือน] หมวดหมู่ ${reqItem.category}`;
+      reqItem.description =
+        'รายละเอียดคำขอถูกทำลายและทำให้ไม่สามารถระบุตัวตนได้อัตโนมัติตามนโยบายจัดเก็บข้อมูล 24 เดือน (PDPA Retention)';
+      reqItem.assignedStaffId = '';
+      reqItem.assignedStaff = reqItem.assignedStaff ? 'เจ้าหน้าที่ (Anonymized)' : '';
+      reqItem.comments = [];
+      reqItem.activities = reqItem.activities.map((act) => ({
+        ...act,
+        actor: 'System Retention',
+        detail: undefined,
+      }));
+      reqItem.aiAnalysis = {
+        ...reqItem.aiAnalysis,
+        summary: 'ถูกทำลายข้อมูลรายละเอียดตามรอบการจัดเก็บ 24 เดือน',
+        recommendedAction: '-',
+        suggestedResponse: '-',
+      };
+      reqItem.pdpaAnonymizedAt = nowIso;
+      reqItem.updatedAt = nowIso;
+
+      await this.saveRequest(reqItem, false);
+      anonymizedRequests += 1;
+    }
+
+    const beforeAuditCount = this.auditLogs.length;
+    this.auditLogs = this.auditLogs.filter((log) => {
+      const logMs = new Date(log.timestamp).getTime();
+      return !Number.isFinite(logMs) || logMs >= auditCutoffMs;
+    });
+    let prunedAuditLogs = beforeAuditCount - this.auditLogs.length;
+
+    if (this.mongoAdapter?.isConnected) {
+      const dbPruned = await this.mongoAdapter.deleteAuditLogsBefore(auditCutoffDate.toISOString());
+      prunedAuditLogs = Math.max(prunedAuditLogs, dbPruned);
+    }
+
+    return {
+      anonymizedRequests,
+      prunedAuditLogs,
+      clearedAttachments,
+    };
   }
 
   canUserAccessRequest(user: AuthUser, req: EmployeeRequest): boolean {

@@ -18,9 +18,10 @@ import {
   csrfProtection,
   requireAuth,
   requireRole,
-  resolveActiveSession,
+  resolveActiveSessionAsync,
   setSessionCookie,
 } from './auth';
+import { sendOperationalWebhook } from './notifier';
 import {
   containsUnsafeObjectKeys,
   generateSecureId,
@@ -33,6 +34,7 @@ import {
 import { AppStore, BCRYPT_ROUNDS, defaultStore, toAuthUser } from './store';
 import {
   adminManageRequestSchema,
+  adminResetPasswordSchema,
   adminUpdateUserStatusSchema,
   categoryUpdateSchema,
   changePasswordSchema,
@@ -132,6 +134,18 @@ export function createApp(options: CreateAppOptions = {}) {
     next();
   });
 
+  // Synchronize in-memory store with MongoDB revision when scaling across multiple instances
+  app.use('/api', async (req, _res, next) => {
+    try {
+      if (req.path !== '/health') {
+        await store.syncFromMongoIfStale();
+      }
+      next();
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // Memory-buffered upload parser (validated strictly by magic bytes before disk write)
   const upload = multer({
     storage: multer.memoryStorage(),
@@ -156,18 +170,22 @@ export function createApp(options: CreateAppOptions = {}) {
     });
   });
 
-  app.get('/api/auth/status', (req, res) => {
-    const active = resolveActiveSession(store, req);
-    res.json({
-      workspaceInitialized: store.workspaceInitialized,
-      authenticated: Boolean(active),
-      user: active ? active.user : null,
-      departments: store.departments.filter((d) => d.active).map((d) => d.name),
-      runtimeStatus: {
-        dbMode: store.getDbMode(),
-        aiMode: getAiRuntimeMode(),
-      },
-    });
+  app.get('/api/auth/status', async (req, res, next) => {
+    try {
+      const active = await resolveActiveSessionAsync(store, req);
+      res.json({
+        workspaceInitialized: store.workspaceInitialized,
+        authenticated: Boolean(active),
+        user: active ? active.user : null,
+        departments: store.departments.filter((d) => d.active).map((d) => d.name),
+        runtimeStatus: {
+          dbMode: store.getDbMode(),
+          aiMode: getAiRuntimeMode(),
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
   });
 
   app.post('/api/auth/setup', async (req, res, next) => {
@@ -270,9 +288,10 @@ export function createApp(options: CreateAppOptions = {}) {
         );
       }
 
-      store.setWorkspaceInitialized(true);
+      await store.setWorkspaceInitialized(true);
       const session = createSession(store, adminUser.id);
       setSessionCookie(req, res, session.id);
+      await store.flushPersistence();
 
       store.appendAuditLog({
         userId: adminUser.id,
@@ -330,6 +349,7 @@ export function createApp(options: CreateAppOptions = {}) {
 
       const session = createSession(store, user.id);
       setSessionCookie(req, res, session.id);
+      await store.flushPersistence();
 
       store.appendAuditLog({
         userId: user.id,
@@ -464,24 +484,28 @@ export function createApp(options: CreateAppOptions = {}) {
     }
   });
 
-  app.post('/api/auth/logout', (req, res) => {
-    const active = resolveActiveSession(store, req);
-    if (active) {
-      store.removeSession(active.session.id);
-      store.appendAuditLog({
-        userId: active.user.id,
-        actorName: active.user.displayName,
-        actorRole: active.user.role,
-        action: 'LOGOUT',
-        resourceType: 'AUTH',
-        resourceId: active.user.id,
-        previousValue: null,
-        newValue: null,
-        result: 'SUCCESS',
-      });
+  app.post('/api/auth/logout', async (req, res, next) => {
+    try {
+      const active = await resolveActiveSessionAsync(store, req);
+      if (active) {
+        store.removeSession(active.session.id);
+        store.appendAuditLog({
+          userId: active.user.id,
+          actorName: active.user.displayName,
+          actorRole: active.user.role,
+          action: 'LOGOUT',
+          resourceType: 'AUTH',
+          resourceId: active.user.id,
+          previousValue: null,
+          newValue: null,
+          result: 'SUCCESS',
+        });
+      }
+      clearSessionCookie(req, res);
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
     }
-    clearSessionCookie(req, res);
-    res.json({ ok: true });
   });
 
   app.post('/api/auth/change-password', authGuard, async (req: AuthenticatedRequest, res, next) => {
@@ -875,6 +899,7 @@ export function createApp(options: CreateAppOptions = {}) {
           mimeType: string;
           sizeBytes: number;
           storagePath: string;
+          contentBase64: string;
           uploadedAt: string;
         } | null = null;
 
@@ -915,6 +940,7 @@ export function createApp(options: CreateAppOptions = {}) {
             mimeType: fileCheck.detectedMime,
             sizeBytes: req.file.size,
             storagePath,
+            contentBase64: req.file.buffer.toString('base64'),
             uploadedAt: nowIso,
           };
           attachmentMeta = {
@@ -957,7 +983,8 @@ export function createApp(options: CreateAppOptions = {}) {
           if (m) maxSeq = Math.max(maxSeq, Number(m[1]));
         }
         const nextSeq = Math.max(store.requests.length, maxSeq) + 1;
-        const reqId = `REQ-2026-${String(nextSeq).padStart(3, '0')}`;
+        const currentYear = new Date().getFullYear();
+        const reqId = `REQ-${currentYear}-${String(nextSeq).padStart(3, '0')}`;
         const now = new Date().toISOString();
 
         const newRequest: EmployeeRequest = {
@@ -999,14 +1026,14 @@ export function createApp(options: CreateAppOptions = {}) {
         };
 
         if (storedAttachment) {
-          store.saveAttachment({
+          await store.saveAttachment({
             ...storedAttachment,
             requestId: reqId,
             uploadedBy: user.id,
           });
         }
 
-        store.saveRequest(newRequest, true);
+        await store.saveRequest(newRequest, true);
 
         store.saveNotification(
           {
@@ -1038,6 +1065,15 @@ export function createApp(options: CreateAppOptions = {}) {
             hasAttachment: Boolean(attachmentMeta),
           },
           result: 'SUCCESS',
+        });
+
+        void sendOperationalWebhook({
+          event: 'request.created',
+          requestId: reqId,
+          category: newRequest.category,
+          priority: newRequest.priority,
+          status: newRequest.status,
+          occurredAt: now,
         });
 
         res.status(201).json({
@@ -1210,6 +1246,18 @@ export function createApp(options: CreateAppOptions = {}) {
         newValue: { status: target.status },
         result: 'SUCCESS',
       });
+
+      if (target.status === 'เสร็จสิ้น' || target.status === 'รอข้อมูลเพิ่มเติม') {
+        void sendOperationalWebhook({
+          event: target.status === 'เสร็จสิ้น' ? 'request.completed' : 'request.info_requested',
+          requestId: target.id,
+          category: target.category,
+          priority: target.priority,
+          status: target.status,
+          assignedDepartment: target.assignedDepartment || undefined,
+          occurredAt: target.updatedAt,
+        });
+      }
 
       res.json({ request: store.projectRequestForUser(user, target) });
     },
@@ -1390,7 +1438,127 @@ export function createApp(options: CreateAppOptions = {}) {
         result: 'SUCCESS',
       });
 
+      if (target.status === 'เสร็จสิ้น') {
+        void sendOperationalWebhook({
+          event: 'request.completed',
+          requestId: target.id,
+          category: target.category,
+          priority: target.priority,
+          status: target.status,
+          assignedDepartment: target.assignedDepartment || undefined,
+          occurredAt: target.updatedAt,
+        });
+      } else if (target.status === 'รอข้อมูลเพิ่มเติม') {
+        void sendOperationalWebhook({
+          event: 'request.info_requested',
+          requestId: target.id,
+          category: target.category,
+          priority: target.priority,
+          status: target.status,
+          assignedDepartment: target.assignedDepartment || undefined,
+          occurredAt: target.updatedAt,
+        });
+      } else if (target.assignedStaffId && target.assignedStaffId !== prev.assignedStaffId) {
+        void sendOperationalWebhook({
+          event: 'request.assigned',
+          requestId: target.id,
+          category: target.category,
+          priority: target.priority,
+          status: target.status,
+          assignedDepartment: target.assignedDepartment || undefined,
+          occurredAt: target.updatedAt,
+        });
+      }
+
       res.json({ request: target });
+    },
+  );
+
+  // ADMIN: Re-run safe AI analysis on an existing request (requires human review again)
+  app.post(
+    '/api/requests/:id/reanalyze',
+    authGuard,
+    requireRole(store, ['ADMIN']),
+    async (req: AuthenticatedRequest, res, next) => {
+      try {
+        const user = req.authUser!;
+        const rate = aiLimiter.check(`ai:${user.id}`);
+        if (!rate.allowed) {
+          res.status(429).json({ error: 'เรียกใช้งาน AI บ่อยเกินกำหนด กรุณารอสักครู่' });
+          return;
+        }
+
+        const target = store.requests.find((r) => r.id === req.params.id);
+        if (!target) {
+          res.status(404).json({ error: 'ไม่พบคำขอที่ระบุ' });
+          return;
+        }
+
+        const aiOutcome = await analyzeEmployeeRequestSafely({
+          title: target.title,
+          description: target.description,
+          employeeDepartment: target.employeeDepartment,
+        });
+
+        if (aiOutcome.injectionDetected) {
+          store.appendAuditLog({
+            userId: user.id,
+            actorName: user.displayName,
+            actorRole: 'ADMIN',
+            action: 'AI_PROMPT_INJECTION_DETECTED',
+            resourceType: 'AI',
+            resourceId: target.id,
+            previousValue: null,
+            newValue: { patterns: aiOutcome.matchedInjectionPatterns },
+            result: 'DENIED',
+          });
+        }
+
+        const prevAi = {
+          source: target.aiAnalysis.source,
+          category: target.aiAnalysis.category,
+          priority: target.aiAnalysis.priority,
+          aiReviewedByAdmin: target.aiReviewedByAdmin,
+        };
+
+        target.aiAnalysis = aiOutcome.analysis;
+        target.aiReviewedByAdmin = false;
+        target.updatedAt = new Date().toISOString();
+        target.activities.push({
+          id: generateSecureId('act'),
+          timestamp: target.updatedAt,
+          actor: user.displayName,
+          role: 'ADMIN',
+          action: `สั่งวิเคราะห์คำขอซ้ำด้วย ${aiOutcome.analysis.source === 'live' ? 'Gemini AI' : 'Demo AI'}`,
+          detail: `AI เสนอหมวดหมู่ ${aiOutcome.analysis.category} (${aiOutcome.analysis.priority}) · รอผู้ดูแลยืนยัน`,
+        });
+
+        await store.saveRequest(target, false);
+
+        store.appendAuditLog({
+          userId: user.id,
+          actorName: user.displayName,
+          actorRole: 'ADMIN',
+          action: 'REQUEST_AI_REANALYZED',
+          resourceType: 'REQUEST',
+          resourceId: target.id,
+          previousValue: prevAi,
+          newValue: {
+            source: target.aiAnalysis.source,
+            category: target.aiAnalysis.category,
+            priority: target.aiAnalysis.priority,
+            redactedFields: aiOutcome.redactedFields,
+          },
+          result: 'SUCCESS',
+        });
+
+        res.json({
+          request: target,
+          providerWarning: aiOutcome.providerWarning,
+        });
+      } catch (err) {
+        next(err);
+      }
     },
   );
 
@@ -1599,13 +1767,19 @@ export function createApp(options: CreateAppOptions = {}) {
       return;
     }
     const stored = store.attachments.get(target.attachment.id);
-    if (!stored || !fs.existsSync(stored.storagePath)) {
+    if (!stored) {
       res.status(404).json({ error: 'ไม่พบไฟล์แนบในพื้นที่จัดเก็บที่ปลอดภัย' });
       return;
     }
 
-    // Re-verify path confinement before reading
+    // Re-verify path confinement before reading local cache, or serve durable MongoDB copy
     const safePath = safeResolvePath(store.uploadDir, path.basename(stored.storagePath));
+    const hasDiskFile = fs.existsSync(safePath);
+    if (!hasDiskFile && !stored.contentBase64) {
+      res.status(404).json({ error: 'ไม่พบไฟล์แนบในพื้นที่จัดเก็บที่ปลอดภัย' });
+      return;
+    }
+
     res.setHeader('Content-Type', stored.mimeType);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', 'sandbox');
@@ -1613,7 +1787,18 @@ export function createApp(options: CreateAppOptions = {}) {
       'Content-Disposition',
       `attachment; filename="${encodeURIComponent(stored.originalName)}"`,
     );
-    fs.createReadStream(safePath).pipe(res);
+    if (hasDiskFile) {
+      fs.createReadStream(safePath).pipe(res);
+      return;
+    }
+
+    const buffer = Buffer.from(stored.contentBase64!, 'base64');
+    try {
+      fs.writeFileSync(safePath, buffer);
+    } catch {
+      // Serve directly from memory/DB copy if ephemeral disk is read-only
+    }
+    res.send(buffer);
   });
 
   // ---------------------------------------------------------------------------
@@ -1746,6 +1931,59 @@ export function createApp(options: CreateAppOptions = {}) {
 
     res.json({ user: toAuthUser(targetUser) });
   });
+
+  app.post(
+    '/api/admin/users/:id/reset-password',
+    ...adminOnly,
+    async (req: AuthenticatedRequest, res, next) => {
+      try {
+        const actor = req.authUser!;
+        const targetUser = store.users.get(req.params.id);
+        if (!targetUser) {
+          res.status(404).json({ error: 'ไม่พบบัญชีผู้ใช้ที่ระบุ' });
+          return;
+        }
+        if (targetUser.id === actor.id) {
+          res.status(400).json({ error: 'กรุณาเปลี่ยนรหัสผ่านของตนเองผ่านเมนูตั้งค่าความปลอดภัย' });
+          return;
+        }
+        if (targetUser.role === 'ADMIN') {
+          res.status(400).json({ error: 'ไม่สามารถรีเซ็ตรหัสผ่านบัญชีผู้ดูแลระบบผ่านหน้านี้ได้' });
+          return;
+        }
+
+        const parsed = adminResetPasswordSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({
+            error: parsed.error.issues[0]?.message ?? 'รหัสผ่านใหม่ไม่ตรงตามมาตรฐานความปลอดภัย',
+          });
+          return;
+        }
+
+        targetUser.passwordHash = await bcrypt.hash(parsed.data.newPassword, BCRYPT_ROUNDS);
+        targetUser.failedAttempts = 0;
+        targetUser.lockedUntil = null;
+        await store.saveUser(targetUser);
+        await store.revokeUserSessions(targetUser.id);
+
+        store.appendAuditLog({
+          userId: actor.id,
+          actorName: actor.displayName,
+          actorRole: 'ADMIN',
+          action: 'USER_PASSWORD_RESET_BY_ADMIN',
+          resourceType: 'USER',
+          resourceId: targetUser.id,
+          previousValue: null,
+          newValue: { sessionsRevoked: true, unlocked: true },
+          result: 'SUCCESS',
+        });
+
+        res.json({ ok: true, user: toAuthUser(targetUser) });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   app.put('/api/admin/categories/:id', ...adminOnly, (req: AuthenticatedRequest, res) => {
     const actor = req.authUser!;
@@ -1882,7 +2120,7 @@ export function createApp(options: CreateAppOptions = {}) {
         requiresReview: true, // Admin must explicitly confirm before publishing
         updatedAt: new Date().toISOString(),
       };
-      store.saveSop(sop, true);
+      await store.saveSop(sop, true);
 
       store.appendAuditLog({
         userId: actor.id,
@@ -1992,6 +2230,29 @@ export function createApp(options: CreateAppOptions = {}) {
     });
 
     res.json({ pdpaRequest: target });
+  });
+
+  app.post('/api/admin/pdpa/retention-run', ...adminOnly, async (req: AuthenticatedRequest, res, next) => {
+    try {
+      const actor = req.authUser!;
+      const summary = await store.enforcePdpaRetention();
+
+      store.appendAuditLog({
+        userId: actor.id,
+        actorName: actor.displayName,
+        actorRole: 'ADMIN',
+        action: 'PDPA_RETENTION_ENFORCED',
+        resourceType: 'PDPA',
+        resourceId: 'retention-policy',
+        previousValue: null,
+        newValue: summary,
+        result: 'SUCCESS',
+      });
+
+      res.json({ ok: true, ...summary });
+    } catch (err) {
+      next(err);
+    }
   });
 
   // Catch-all for unknown /api routes (avoid falling through to HTML)

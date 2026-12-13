@@ -5,6 +5,7 @@ import {
   Clock,
   Download,
   MessageSquare,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -73,6 +74,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
   const [adminStaffId, setAdminStaffId] = useState(request.assignedStaffId || '');
   const [adminNote, setAdminNote] = useState('');
   const [downloadingAttachment, setDownloadingAttachment] = useState(false);
+  const [reanalyzing, setReanalyzing] = useState(false);
 
   useEffect(() => {
     setCommentText('');
@@ -219,6 +221,29 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
     }
   };
 
+  const handleReanalyze = async () => {
+    setError(null);
+    setNotice(null);
+    setReanalyzing(true);
+    try {
+      const res = await api.reanalyzeRequest(request.id);
+      onUpdated(res.request);
+      if (res.providerWarning) {
+        setError(res.providerWarning);
+      } else {
+        setNotice(
+          res.request.aiAnalysis.source === 'live'
+            ? 'วิเคราะห์คำขอใหม่ด้วย Gemini AI เรียบร้อยแล้ว (รอผู้ดูแลยืนยัน)'
+            : 'วิเคราะห์คำขอซ้ำเรียบร้อยแล้ว (รอผู้ดูแลยืนยัน)',
+        );
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ไม่สามารถวิเคราะห์คำขอซ้ำได้');
+    } finally {
+      setReanalyzing(false);
+    }
+  };
+
   const handleDownloadAttachment = async () => {
     if (!request.attachment) return;
     setError(null);
@@ -288,7 +313,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
       exit={{ opacity: 0 }}
       transition={{ duration: 0.16 }}
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[#262626]/45 flex items-end sm:items-stretch sm:justify-end"
+      className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-end sm:items-stretch sm:justify-end"
     >
       <motion.div
         initial={{ y: 36, opacity: 0.9 }}
@@ -296,23 +321,23 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
         exit={{ y: 24, opacity: 0 }}
         transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
         onClick={(e) => e.stopPropagation()}
-        className="bg-[#F5F6F0] border-t sm:border-t-0 sm:border-l border-[#E7E9E1] rounded-t-2xl sm:rounded-none w-full sm:max-w-5xl max-h-[94vh] sm:max-h-full sm:h-full overflow-y-auto shadow-[0_24px_60px_rgba(38,38,38,0.18)]"
+        className="bg-slate-50 border-t sm:border-t-0 sm:border-l border-slate-200 rounded-t-2xl sm:rounded-none w-full sm:max-w-5xl max-h-[94vh] sm:max-h-full sm:h-full overflow-y-auto shadow-2xl"
       >
         {/* Sticky Top Header */}
-        <div className="sticky top-0 z-20 bg-white border-b border-[#E7E9E1] px-5 sm:px-6 pt-2.5 sm:pt-4 pb-4">
-          <div className="sm:hidden w-10 h-1 bg-[#E7E9E1] rounded-full mx-auto mb-3" aria-hidden="true" />
+        <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200 px-5 sm:px-6 pt-2.5 sm:pt-4 pb-4">
+          <div className="sm:hidden w-10 h-1 bg-slate-200 rounded-full mx-auto mb-3" aria-hidden="true" />
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1 min-w-0">
-              <div className="text-[13px] font-mono tabular-nums text-[#737373] flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-[#503D3D]">{request.id}</span>
+              <div className="text-[13px] font-mono tabular-nums text-slate-500 flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-slate-800">{request.id}</span>
                 <span aria-hidden="true">·</span>
-                <span className="font-sans font-semibold text-[#426B00]">{request.status}</span>
+                <span className="font-sans font-semibold text-indigo-700">{request.status}</span>
                 <span aria-hidden="true">·</span>
-                <span className="font-sans font-medium text-[#262626]">
+                <span className="font-sans font-medium text-slate-900">
                   {PRIORITY_LABELS_TH[request.priority]}
                 </span>
               </div>
-              <h2 id="drawer-req-title" className="text-lg sm:text-xl font-semibold text-[#262626] leading-snug">
+              <h2 id="drawer-req-title" className="text-lg sm:text-xl font-semibold text-slate-900 leading-snug">
                 {request.title}
               </h2>
             </div>
@@ -323,7 +348,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                   type="button"
                   aria-label="ลบคำร้องนี้"
                   onClick={() => setConfirmingDelete(true)}
-                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-[13px] font-semibold text-[#B33A3A] hover:bg-[#FDF1F1] rounded-xl border border-[#F3C5C5] whitespace-nowrap shrink-0 transition-colors"
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-[13px] font-semibold text-red-700 hover:bg-red-50 rounded-xl border border-red-200 whitespace-nowrap shrink-0 transition-colors"
                 >
                   <Trash2 className="w-3.5 h-3.5 shrink-0" />
                   <span className="hidden sm:inline">ลบคำร้อง</span>
@@ -333,7 +358,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                 type="button"
                 aria-label="ปิดรายละเอียดคำร้อง"
                 onClick={onClose}
-                className="min-w-[38px] min-h-[38px] flex items-center justify-center text-[#737373] hover:text-[#262626] rounded-xl hover:bg-[#F5F6F0] transition-colors"
+                className="min-w-[38px] min-h-[38px] flex items-center justify-center text-slate-500 hover:text-slate-900 rounded-xl hover:bg-slate-100 transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -344,8 +369,8 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
         {/* Alerts */}
         <div className="p-5 sm:p-6 space-y-5">
           {confirmingDelete && (
-            <div className="bg-[#FDF1F1] border border-[#F3C5C5] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[13px]">
-              <span className="font-semibold text-[#B33A3A]">
+            <div className="bg-red-50 border border-red-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[13px]">
+              <span className="font-semibold text-red-700">
                 ยืนยันการลบคำร้อง {request.id}? การลบจะถูกบันทึกใน Audit Log และไม่สามารถกู้คืนได้
               </span>
               <div className="flex items-center gap-2 shrink-0">
@@ -353,7 +378,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                   type="button"
                   disabled={saving}
                   onClick={() => setConfirmingDelete(false)}
-                  className="min-h-[36px] px-3.5 py-1.5 font-semibold text-[#262626] bg-white border border-[#E7E9E1] hover:bg-[#F5F6F0] rounded-lg transition-colors"
+                  className="min-h-[36px] px-3.5 py-1.5 font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors"
                 >
                   ยกเลิก
                 </button>
@@ -361,7 +386,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                   type="button"
                   disabled={saving}
                   onClick={handleDelete}
-                  className="min-h-[36px] px-3.5 py-1.5 font-semibold text-white bg-[#DC5555] hover:bg-[#B33A3A] rounded-lg transition-colors"
+                  className="min-h-[36px] px-3.5 py-1.5 font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors"
                 >
                   ยืนยันลบคำร้อง
                 </button>
@@ -370,12 +395,12 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
           )}
 
           {error && (
-            <div role="alert" className="bg-[#FDF1F1] border border-[#F3C5C5] text-[#B33A3A] text-[13px] px-4 py-3 rounded-xl">
+            <div role="alert" className="bg-red-50 border border-red-200 text-red-700 text-[13px] px-4 py-3 rounded-xl">
               {error}
             </div>
           )}
           {notice && (
-            <div className="bg-[#EDF5DE] border border-[#CFE4A8] text-[#426B00] text-[13px] px-4 py-3 rounded-xl">
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 text-[13px] px-4 py-3 rounded-xl">
               {notice}
             </div>
           )}
@@ -385,21 +410,21 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
             {/* LEFT COLUMN: Request Content, Metadata, Attachments, Comments, Timeline */}
             <div className="lg:col-span-7 space-y-5">
               {/* Description & Requester Meta */}
-              <section className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] p-5 space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pb-3.5 border-b border-[#E7E9E1] text-[13px]">
+              <section className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pb-3.5 border-b border-slate-200 text-[13px]">
                   <div>
-                    <div className="text-xs text-[#737373]">ผู้แจ้ง (Employee)</div>
-                    <div className="font-semibold text-[#262626] mt-0.5">{request.employeeName}</div>
+                    <div className="text-xs text-slate-500">ผู้แจ้ง (Employee)</div>
+                    <div className="font-semibold text-slate-900 mt-0.5">{request.employeeName}</div>
                   </div>
                   <div>
-                    <div className="text-xs text-[#737373]">แผนกผู้แจ้ง</div>
-                    <div className="font-medium text-[#262626] mt-0.5">
+                    <div className="text-xs text-slate-500">แผนกผู้แจ้ง</div>
+                    <div className="font-medium text-slate-900 mt-0.5">
                       {request.employeeDepartment.replace(/\s*\(.*?\)\s*/g, '')}
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-[#737373]">วันที่สร้างคำร้อง</div>
-                    <div className="font-mono tabular-nums text-[#262626] mt-0.5">
+                    <div className="text-xs text-slate-500">วันที่สร้างคำร้อง</div>
+                    <div className="font-mono tabular-nums text-slate-900 mt-0.5">
                       {new Date(request.createdAt).toLocaleString('th-TH', {
                         dateStyle: 'short',
                         timeStyle: 'short',
@@ -409,19 +434,19 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                 </div>
 
                 <div className="space-y-2">
-                  <h3 className="text-[13px] font-semibold text-[#5C6258]">รายละเอียดคำร้อง</h3>
-                  <p className="text-[14px] text-[#262626] whitespace-pre-wrap leading-relaxed">
+                  <h3 className="text-[13px] font-semibold text-slate-600">รายละเอียดคำร้อง</h3>
+                  <p className="text-[14px] text-slate-900 whitespace-pre-wrap leading-relaxed">
                     {request.description}
                   </p>
                 </div>
 
                 {request.attachment && (
-                  <div className="flex items-center justify-between gap-3 border-t border-[#E7E9E1] pt-3.5 text-[13px]">
+                  <div className="flex items-center justify-between gap-3 border-t border-slate-200 pt-3.5 text-[13px]">
                     <div className="min-w-0">
-                      <div className="font-semibold text-[#262626] truncate">
+                      <div className="font-semibold text-slate-900 truncate">
                         {request.attachment.originalName}
                       </div>
-                      <div className="text-xs text-[#737373] mt-0.5">
+                      <div className="text-xs text-slate-500 mt-0.5">
                         {request.attachment.mimeType} · {request.attachment.sizeLabel}
                       </div>
                     </div>
@@ -429,9 +454,9 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       type="button"
                       disabled={downloadingAttachment}
                       onClick={handleDownloadAttachment}
-                      className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 font-semibold text-[#262626] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl hover:bg-[#EDF5DE] hover:border-[#CFE4A8] hover:text-[#426B00] disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors"
+                      className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-xl hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 disabled:opacity-50 whitespace-nowrap shrink-0 transition-colors"
                     >
-                      <Download className="w-3.5 h-3.5 text-[#426B00] shrink-0" />
+                      <Download className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                       <span>{downloadingAttachment ? 'กำลังดาวน์โหลด...' : 'ดาวน์โหลดไฟล์'}</span>
                     </button>
                   </div>
@@ -439,19 +464,19 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
               </section>
 
               {/* Comments */}
-              <section className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] p-5 space-y-3.5">
-                <h3 className="text-[15px] font-semibold text-[#262626] flex items-center gap-2">
-                  <MessageSquare className="w-4 h-4 text-[#76B900]" />
+              <section className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 space-y-3.5">
+                <h3 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-indigo-600" />
                   <span>บันทึกการสื่อสาร ({request.comments.length})</span>
                 </h3>
-                <div className="divide-y divide-[#E7E9E1]">
+                <div className="divide-y divide-slate-200">
                   {request.comments.length === 0 ? (
-                    <p className="text-[13px] text-[#737373] py-1">ยังไม่มีข้อความสื่อสารในคำร้องนี้</p>
+                    <p className="text-[13px] text-slate-500 py-1">ยังไม่มีข้อความสื่อสารในคำร้องนี้</p>
                   ) : (
                     request.comments.map((c) => (
                       <div key={c.id} className="py-3 first:pt-1 last:pb-1 text-[13px]">
-                        <div className="flex items-center justify-between text-xs text-[#737373] mb-1 gap-2">
-                          <span className="font-semibold text-[#262626]">
+                        <div className="flex items-center justify-between text-xs text-slate-500 mb-1 gap-2">
+                          <span className="font-semibold text-slate-900">
                             {c.author} ({c.role})
                           </span>
                           <span className="font-mono tabular-nums shrink-0">
@@ -461,7 +486,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                             })}
                           </span>
                         </div>
-                        <p className="text-[14px] text-[#262626] whitespace-pre-wrap leading-relaxed">
+                        <p className="text-[14px] text-slate-800 whitespace-pre-wrap leading-relaxed">
                           {c.content}
                         </p>
                       </div>
@@ -480,12 +505,12 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                     placeholder="พิมพ์ข้อความอัปเดตหรือสอบถามเพิ่มเติม..."
                     value={commentText}
                     onChange={(e) => setCommentText(e.target.value)}
-                    className="flex-1 min-h-[42px] px-3.5 py-2 text-[13px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] placeholder:text-[#737373] focus:bg-white focus:outline-none focus:border-[#426B00] focus:ring-2 focus:ring-[#76B900]/20 transition-colors"
+                    className="flex-1 min-h-[42px] px-3.5 py-2 text-[13px] bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-colors"
                   />
                   <button
                     type="submit"
                     disabled={saving || commentText.trim().length < 2}
-                    className="min-h-[42px] px-4 py-2 text-[13px] font-semibold text-white bg-[#503D3D] hover:bg-[#3B2C2C] disabled:opacity-45 rounded-xl whitespace-nowrap shrink-0 transition-colors"
+                    className="min-h-[42px] px-4 py-2 text-[13px] font-semibold text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-45 rounded-xl whitespace-nowrap shrink-0 transition-colors"
                   >
                     ส่งข้อความ
                   </button>
@@ -493,29 +518,29 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
               </section>
 
               {/* Activity Timeline */}
-              <section className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] p-5 space-y-3.5">
-                <h3 className="text-[15px] font-semibold text-[#262626] flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-[#503D3D]" />
+              <section className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 space-y-3.5">
+                <h3 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-slate-600" />
                   <span>ประวัติการดำเนินงาน ({request.activities.length})</span>
                 </h3>
                 {request.activities.length === 0 ? (
-                  <p className="text-[13px] text-[#737373]">ยังไม่มีประวัติกิจกรรม</p>
+                  <p className="text-[13px] text-slate-500">ยังไม่มีประวัติกิจกรรม</p>
                 ) : (
-                  <ol className="divide-y divide-[#E7E9E1] text-[13px]">
+                  <ol className="divide-y divide-slate-200 text-[13px]">
                     {request.activities.map((act) => (
                       <li
                         key={act.id}
                         className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 py-2.5 first:pt-1 last:pb-1"
                       >
                         <div>
-                          <span className="font-semibold text-[#262626]">{act.actor}</span>
-                          <span className="mx-1.5 text-[#737373]">·</span>
-                          <span className="text-[#262626]">{act.action}</span>
+                          <span className="font-semibold text-slate-900">{act.actor}</span>
+                          <span className="mx-1.5 text-slate-400">·</span>
+                          <span className="text-slate-800">{act.action}</span>
                           {act.detail && (
-                            <div className="text-xs text-[#737373] mt-0.5">{act.detail}</div>
+                            <div className="text-xs text-slate-500 mt-0.5">{act.detail}</div>
                           )}
                         </div>
-                        <span className="font-mono tabular-nums text-xs text-[#737373] shrink-0">
+                        <span className="font-mono tabular-nums text-xs text-slate-500 shrink-0">
                           {new Date(act.timestamp).toLocaleString('th-TH', {
                             dateStyle: 'short',
                             timeStyle: 'short',
@@ -531,36 +556,36 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
             {/* RIGHT COLUMN: Current Status, AI Analysis Panel, Role Actions, Workflow */}
             <div className="lg:col-span-5 space-y-5">
               {/* Current Status & Assignment Overview */}
-              <section className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] p-5 space-y-3 text-[13px]">
-                <h3 className="text-[15px] font-semibold text-[#262626]">สถานะและการมอบหมายปัจจุบัน</h3>
-                <div className="grid grid-cols-2 border border-[#E7E9E1] rounded-xl overflow-hidden bg-[#E7E9E1] gap-px">
+              <section className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 space-y-3 text-[13px]">
+                <h3 className="text-[15px] font-semibold text-slate-900">สถานะและการมอบหมายปัจจุบัน</h3>
+                <div className="grid grid-cols-2 border border-slate-200 rounded-xl overflow-hidden bg-slate-200 gap-px">
                   <div className="bg-white p-3.5">
-                    <div className="text-xs text-[#737373]">สถานะปัจจุบัน</div>
-                    <div className="font-semibold text-[#426B00] mt-0.5">{request.status}</div>
+                    <div className="text-xs text-slate-500">สถานะปัจจุบัน</div>
+                    <div className="font-semibold text-indigo-700 mt-0.5">{request.status}</div>
                   </div>
                   <div className="bg-white p-3.5">
-                    <div className="text-xs text-[#737373]">ความเร่งด่วน & SLA</div>
+                    <div className="text-xs text-slate-500">ความเร่งด่วน & SLA</div>
                     <div
                       className={`font-semibold mt-0.5 ${
                         sla.isBreached
-                          ? 'text-[#DC5555]'
+                          ? 'text-red-600'
                           : sla.isAtRisk
-                            ? 'text-[#9A630E]'
-                            : 'text-[#262626]'
+                            ? 'text-amber-700'
+                            : 'text-slate-900'
                       }`}
                     >
                       {PRIORITY_LABELS_TH[request.priority]} · {sla.status}
                     </div>
                   </div>
                   <div className="bg-white p-3.5">
-                    <div className="text-xs text-[#737373]">เจ้าหน้าที่ผู้รับผิดชอบ</div>
-                    <div className="font-semibold text-[#262626] mt-0.5">
+                    <div className="text-xs text-slate-500">เจ้าหน้าที่ผู้รับผิดชอบ</div>
+                    <div className="font-semibold text-slate-900 mt-0.5">
                       {request.assignedStaff || 'ยังไม่ระบุเจ้าหน้าที่'}
                     </div>
                   </div>
                   <div className="bg-white p-3.5">
-                    <div className="text-xs text-[#737373]">หน่วยงานรับผิดชอบ</div>
-                    <div className="font-semibold text-[#262626] mt-0.5">
+                    <div className="text-xs text-slate-500">หน่วยงานรับผิดชอบ</div>
+                    <div className="font-semibold text-slate-900 mt-0.5">
                       {request.assignedDepartment
                         ? request.assignedDepartment.replace(/\s*\(.*?\)\s*/g, '')
                         : 'รอระบุหน่วยงาน'}
@@ -570,10 +595,10 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                 <div
                   className={`text-xs font-mono tabular-nums pt-0.5 ${
                     sla.isBreached
-                      ? 'text-[#DC5555] font-semibold'
+                      ? 'text-red-600 font-semibold'
                       : sla.isAtRisk
-                        ? 'text-[#9A630E] font-semibold'
-                        : 'text-[#426B00]'
+                        ? 'text-amber-700 font-semibold'
+                        : 'text-indigo-700'
                   }`}
                 >
                   {sla.label}
@@ -581,16 +606,16 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
               </section>
 
               {/* Dedicated AI Analysis Card with 5-State Indicator & Explicit Label */}
-              <section className="bg-white border border-[#CFE4A8] rounded-2xl shadow-[0_1px_3px_rgba(66,107,0,0.08)] p-5 space-y-4">
-                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-[#E7E9E1] pb-3.5">
+              <section className="bg-white border border-indigo-200 rounded-2xl shadow-xs p-5 space-y-4">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-200 pb-3.5">
                   <div className="space-y-1">
-                    <div className="flex items-center gap-1.5 text-[15px] font-semibold text-[#262626]">
-                      <Sparkles className="w-4 h-4 text-[#76B900] shrink-0" />
+                    <div className="flex items-center gap-1.5 text-[15px] font-semibold text-slate-900">
+                      <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
                       <span>AI Analysis</span>
                     </div>
                     <div
                       className={`inline-flex items-center gap-1.5 text-xs font-semibold ${
-                        request.aiReviewedByAdmin ? 'text-[#426B00]' : 'text-[#9A630E]'
+                        request.aiReviewedByAdmin ? 'text-emerald-700' : 'text-amber-700'
                       }`}
                     >
                       {request.aiReviewedByAdmin ? (
@@ -605,10 +630,23 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       </span>
                     </div>
                   </div>
-                  <span className="text-xs font-mono tabular-nums text-[#737373] shrink-0">
-                    {request.aiAnalysis.source === 'live' ? 'Live Gemini' : 'Demo AI'} ·{' '}
-                    {Math.round(request.aiAnalysis.confidence * 100)}%
-                  </span>
+                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    <span className="text-xs font-mono tabular-nums text-slate-500">
+                      {request.aiAnalysis.source === 'live' ? 'Live Gemini' : 'Demo AI'} ·{' '}
+                      {Math.round(request.aiAnalysis.confidence * 100)}%
+                    </span>
+                    {currentUser.role === 'ADMIN' && (
+                      <button
+                        type="button"
+                        disabled={saving || reanalyzing}
+                        onClick={handleReanalyze}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg disabled:opacity-50 transition-colors"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${reanalyzing ? 'animate-spin' : ''}`} />
+                        <span>{reanalyzing ? 'กำลังวิเคราะห์...' : 'วิเคราะห์ซ้ำด้วย AI'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* 5-State AI Processing Indicator */}
@@ -618,8 +656,8 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       key={step.label}
                       className={`px-2 py-2 rounded-lg border font-medium leading-tight flex sm:block items-center gap-1.5 ${
                         step.done
-                          ? 'bg-[#EDF5DE] border-[#CFE4A8] text-[#426B00]'
-                          : 'bg-[#FDF6EB] border-[#F2D9B1] text-[#9A630E]'
+                          ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                          : 'bg-amber-50 border-amber-200 text-amber-800'
                       }`}
                     >
                       <span className="font-mono tabular-nums text-[11px] shrink-0">0{idx + 1}</span>
@@ -628,48 +666,48 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                   ))}
                 </div>
 
-                <div className="divide-y divide-[#E7E9E1] text-[13px]">
+                <div className="divide-y divide-slate-200 text-[13px]">
                   <div className="py-3 first:pt-0">
-                    <div className="text-xs font-semibold text-[#737373]">สรุปประเด็นปัญหา</div>
-                    <p className="text-[14px] text-[#262626] mt-1 leading-relaxed">
+                    <div className="text-xs font-semibold text-slate-500">สรุปประเด็นปัญหา</div>
+                    <p className="text-[14px] text-slate-900 mt-1 leading-relaxed">
                       {request.aiAnalysis.summary}
                     </p>
                   </div>
 
                   <div className="py-3 grid grid-cols-2 gap-4">
                     <div>
-                      <div className="text-xs text-[#737373]">ประเภทที่แนะนำ</div>
-                      <div className="font-semibold text-[#262626] mt-0.5">
+                      <div className="text-xs text-slate-500">ประเภทที่แนะนำ</div>
+                      <div className="font-semibold text-slate-900 mt-0.5">
                         {CATEGORY_LABELS_TH[request.aiAnalysis.category]}
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-[#737373]">แผนกที่ควรรับผิดชอบ</div>
-                      <div className="font-semibold text-[#262626] mt-0.5">
+                      <div className="text-xs text-slate-500">แผนกที่ควรรับผิดชอบ</div>
+                      <div className="font-semibold text-slate-900 mt-0.5">
                         {request.aiAnalysis.suggestedDepartment.replace(/\s*\(.*?\)\s*/g, '')}
                       </div>
                     </div>
                   </div>
 
-                  <div className="py-3 last:pb-0 space-y-2 text-[#5C6258]">
+                  <div className="py-3 last:pb-0 space-y-2 text-slate-600">
                     <div>
-                      <strong className="text-[#262626]">แนวทางดำเนินการที่แนะนำ:</strong>{' '}
+                      <strong className="text-slate-900">แนวทางดำเนินการที่แนะนำ:</strong>{' '}
                       {request.aiAnalysis.recommendedAction}
                     </div>
                     <div>
-                      <strong className="text-[#262626]">ร่างข้อความตอบกลับ:</strong> &ldquo;
+                      <strong className="text-slate-900">ร่างข้อความตอบกลับ:</strong> &ldquo;
                       {request.aiAnalysis.suggestedResponse}&rdquo;
                     </div>
                   </div>
                 </div>
 
                 {request.aiAnalysis.redactedFields && request.aiAnalysis.redactedFields.length > 0 && (
-                  <div className="text-xs text-[#426B00] border-t border-[#E7E9E1] pt-3">
+                  <div className="text-xs text-indigo-700 border-t border-slate-200 pt-3">
                     ตัดข้อมูลส่วนบุคคลก่อนส่ง AI แล้ว: {request.aiAnalysis.redactedFields.join(', ')}
                   </div>
                 )}
                 {request.aiAnalysis.injectionDetected && (
-                  <div className="text-xs text-[#B33A3A] bg-[#FDF1F1] border border-[#F3C5C5] px-3 py-2 rounded-lg">
+                  <div className="text-xs text-red-700 bg-red-50 border border-red-200 px-3 py-2 rounded-lg">
                     ตรวจพบรูปแบบข้อความคล้าย Prompt Injection — ประมวลผลเป็นข้อความธรรมดาเท่านั้น
                   </div>
                 )}
@@ -679,13 +717,13 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
               {canEmployeeEdit && (
                 <form
                   onSubmit={handleEmployeeSave}
-                  className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] p-5 space-y-3"
+                  className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 space-y-3"
                 >
-                  <h3 className="text-[14px] font-semibold text-[#262626]">
+                  <h3 className="text-[14px] font-semibold text-slate-900">
                     แก้ไขข้อมูลคำร้อง (สิทธิ์ EMPLOYEE)
                   </h3>
                   <div>
-                    <label htmlFor="emp-edit-title" className="block text-xs font-medium text-[#5C6258] mb-1">
+                    <label htmlFor="emp-edit-title" className="block text-xs font-medium text-slate-600 mb-1">
                       หัวข้อคำร้อง
                     </label>
                     <input
@@ -696,11 +734,11 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       maxLength={120}
                       value={editTitle}
                       onChange={(e) => setEditTitle(e.target.value)}
-                      className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] focus:bg-white focus:outline-none focus:border-[#426B00]"
+                      className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                   <div>
-                    <label htmlFor="emp-edit-desc" className="block text-xs font-medium text-[#5C6258] mb-1">
+                    <label htmlFor="emp-edit-desc" className="block text-xs font-medium text-slate-600 mb-1">
                       รายละเอียดเพิ่มเติม
                     </label>
                     <textarea
@@ -710,13 +748,13 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       rows={3}
                       value={editDescription}
                       onChange={(e) => setEditDescription(e.target.value)}
-                      className="w-full px-3 py-2 text-[13px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] focus:bg-white focus:outline-none focus:border-[#426B00]"
+                      className="w-full px-3 py-2 text-[13px] bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500"
                     />
                   </div>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="min-h-[42px] px-4 py-2 text-[13px] font-semibold text-white bg-[#426B00] hover:bg-[#355600] rounded-xl transition-colors"
+                    className="min-h-[42px] px-4 py-2 text-[13px] font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors"
                   >
                     {saving ? 'กำลังบันทึก...' : 'บันทึกการแก้ไข'}
                   </button>
@@ -726,14 +764,14 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
               {currentUser.role === 'STAFF' && (
                 <form
                   onSubmit={handleStaffSave}
-                  className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] p-5 space-y-3"
+                  className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 space-y-3"
                 >
-                  <h3 className="text-[14px] font-semibold text-[#262626]">
+                  <h3 className="text-[14px] font-semibold text-slate-900">
                     อัปเดตสถานะงานที่ได้รับมอบหมาย (สิทธิ์ STAFF)
                   </h3>
                   <div className="space-y-3">
                     <div>
-                      <label htmlFor="staff-status" className="block text-xs font-medium text-[#5C6258] mb-1">
+                      <label htmlFor="staff-status" className="block text-xs font-medium text-slate-600 mb-1">
                         สถานะการดำเนินงาน
                       </label>
                       <select
@@ -744,7 +782,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                             e.target.value as 'กำลังดำเนินการ' | 'รอข้อมูลเพิ่มเติม' | 'เสร็จสิ้น',
                           )
                         }
-                        className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] focus:bg-white focus:outline-none focus:border-[#426B00]"
+                        className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500"
                       >
                         <option value="กำลังดำเนินการ">กำลังดำเนินการ</option>
                         <option value="รอข้อมูลเพิ่มเติม">รอข้อมูลเพิ่มเติม</option>
@@ -752,7 +790,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label htmlFor="staff-note" className="block text-xs font-medium text-[#5C6258] mb-1">
+                      <label htmlFor="staff-note" className="block text-xs font-medium text-slate-600 mb-1">
                         บันทึกผลการดำเนินงาน (ไม่บังคับ)
                       </label>
                       <input
@@ -761,14 +799,14 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                         value={staffNote}
                         onChange={(e) => setStaffNote(e.target.value)}
                         placeholder="เช่น เปลี่ยนอุปกรณ์แล้วเสร็จ"
-                        className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] focus:bg-white focus:outline-none focus:border-[#426B00]"
+                        className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500"
                       />
                     </div>
                   </div>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="min-h-[42px] px-4 py-2 text-[13px] font-semibold text-white bg-[#426B00] hover:bg-[#355600] rounded-xl transition-colors"
+                    className="min-h-[42px] px-4 py-2 text-[13px] font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors"
                   >
                     {saving ? 'กำลังบันทึก...' : 'อัปเดตสถานะงาน'}
                   </button>
@@ -776,20 +814,20 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
               )}
 
               {currentUser.role === 'ADMIN' && (
-                <div className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] p-5 space-y-3.5">
-                  <h3 className="text-[14px] font-semibold text-[#262626]">
+                <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 space-y-3.5">
+                  <h3 className="text-[14px] font-semibold text-slate-900">
                     ยืนยันผลคัดกรองและมอบหมายงาน (สิทธิ์ ADMIN)
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label htmlFor="adm-cat" className="block text-xs font-medium text-[#5C6258] mb-1">
+                      <label htmlFor="adm-cat" className="block text-xs font-medium text-slate-600 mb-1">
                         หมวดหมู่
                       </label>
                       <select
                         id="adm-cat"
                         value={adminCategory}
                         onChange={(e) => setAdminCategory(e.target.value as RequestCategory)}
-                        className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] focus:bg-white focus:outline-none focus:border-[#426B00]"
+                        className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500"
                       >
                         {Object.entries(CATEGORY_LABELS_TH).map(([k, label]) => (
                           <option key={k} value={k}>
@@ -799,14 +837,14 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label htmlFor="adm-prio" className="block text-xs font-medium text-[#5C6258] mb-1">
+                      <label htmlFor="adm-prio" className="block text-xs font-medium text-slate-600 mb-1">
                         ความเร่งด่วน
                       </label>
                       <select
                         id="adm-prio"
                         value={adminPriority}
                         onChange={(e) => setAdminPriority(e.target.value as PriorityLevel)}
-                        className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] focus:bg-white focus:outline-none focus:border-[#426B00]"
+                        className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500"
                       >
                         <option value="High">เร่งด่วนสูง</option>
                         <option value="Medium">ปานกลาง</option>
@@ -814,14 +852,14 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label htmlFor="adm-dept" className="block text-xs font-medium text-[#5C6258] mb-1">
+                      <label htmlFor="adm-dept" className="block text-xs font-medium text-slate-600 mb-1">
                         หน่วยงานรับผิดชอบ
                       </label>
                       <select
                         id="adm-dept"
                         value={adminDept}
                         onChange={(e) => setAdminDept(e.target.value)}
-                        className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] focus:bg-white focus:outline-none focus:border-[#426B00]"
+                        className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500"
                       >
                         <option value="">เลือกหน่วยงาน</option>
                         {departments.map((d) => (
@@ -832,7 +870,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label htmlFor="adm-staff" className="block text-xs font-medium text-[#5C6258] mb-1">
+                      <label htmlFor="adm-staff" className="block text-xs font-medium text-slate-600 mb-1">
                         มอบหมายเจ้าหน้าที่ (STAFF)
                       </label>
                       <select
@@ -851,7 +889,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                             }
                           }
                         }}
-                        className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] focus:bg-white focus:outline-none focus:border-[#426B00]"
+                        className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500"
                       >
                         <option value="">ยังไม่ระบุเจ้าหน้าที่</option>
                         {staffDirectory.map((s) => (
@@ -862,14 +900,14 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label htmlFor="adm-status" className="block text-xs font-medium text-[#5C6258] mb-1">
+                      <label htmlFor="adm-status" className="block text-xs font-medium text-slate-600 mb-1">
                         สถานะคำร้อง
                       </label>
                       <select
                         id="adm-status"
                         value={adminStatus}
                         onChange={(e) => setAdminStatus(e.target.value as RequestStatus)}
-                        className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] focus:bg-white focus:outline-none focus:border-[#426B00]"
+                        className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500"
                       >
                         {REQUEST_STATUSES.map((st) => (
                           <option key={st} value={st}>
@@ -879,7 +917,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label htmlFor="adm-note" className="block text-xs font-medium text-[#5C6258] mb-1">
+                      <label htmlFor="adm-note" className="block text-xs font-medium text-slate-600 mb-1">
                         หมายเหตุผู้ดูแล
                       </label>
                       <input
@@ -888,7 +926,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                         value={adminNote}
                         onChange={(e) => setAdminNote(e.target.value)}
                         placeholder="เหตุผลการมอบหมายหรือเปลี่ยนแปลง"
-                        className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] focus:bg-white focus:outline-none focus:border-[#426B00]"
+                        className="w-full min-h-[42px] px-3 py-2 text-[13px] bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:bg-white focus:outline-none focus:border-indigo-500"
                       />
                     </div>
                   </div>
@@ -898,7 +936,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       type="button"
                       disabled={saving}
                       onClick={() => handleAdminSave(true)}
-                      className="min-h-[42px] px-4 py-2 text-[13px] font-semibold text-white bg-[#426B00] hover:bg-[#355600] rounded-xl transition-colors shadow-xs"
+                      className="min-h-[42px] px-4 py-2 text-[13px] font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors shadow-xs"
                     >
                       ยืนยันคำแนะนำ AI และบันทึกการมอบหมาย
                     </button>
@@ -906,7 +944,7 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
                       type="button"
                       disabled={saving}
                       onClick={() => handleAdminSave(false)}
-                      className="min-h-[42px] px-4 py-2 text-[13px] font-semibold text-[#262626] bg-[#F5F6F0] border border-[#E7E9E1] hover:bg-[#EDF5DE] hover:border-[#CFE4A8] rounded-xl transition-colors"
+                      className="min-h-[42px] px-4 py-2 text-[13px] font-semibold text-slate-700 bg-slate-50 border border-slate-200 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 rounded-xl transition-colors"
                     >
                       บันทึกการเปลี่ยนแปลงเท่านั้น
                     </button>
@@ -915,43 +953,43 @@ export const RequestDetailDrawer: React.FC<RequestDetailDrawerProps> = ({
               )}
 
               {/* Workflow Progress */}
-              <section className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] p-5 space-y-3">
+              <section className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-[14px] font-semibold text-[#262626]">ความคืบหน้าเวิร์กโฟลว์ 8 ขั้นตอน</h3>
-                  <span className="text-xs font-mono tabular-nums font-semibold text-[#426B00]">
+                  <h3 className="text-[14px] font-semibold text-slate-900">ความคืบหน้าเวิร์กโฟลว์ 8 ขั้นตอน</h3>
+                  <span className="text-xs font-mono tabular-nums font-semibold text-indigo-700">
                     {completedStepsCount} / {workflow.length} ({progressPercent}%)
                   </span>
                 </div>
-                <div className="h-2 w-full bg-[#F5F6F0] border border-[#E7E9E1] rounded-full overflow-hidden">
+                <div className="h-2 w-full bg-slate-100 border border-slate-200 rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-[#76B900] transition-all duration-300"
+                    className="h-full bg-indigo-600 transition-all duration-300"
                     style={{ width: `${progressPercent}%` }}
                   />
                 </div>
-                <ol className="border border-[#E7E9E1] rounded-xl divide-y divide-[#E7E9E1] overflow-hidden text-[13px]">
+                <ol className="border border-slate-200 rounded-xl divide-y divide-slate-200 overflow-hidden text-[13px]">
                   {workflow.map((step) => (
                     <li
                       key={step.stepNumber}
                       className={`p-3 ${
                         step.status === 'completed'
-                          ? 'bg-[#EDF5DE]/50'
+                          ? 'bg-indigo-50/40'
                           : step.status === 'current'
-                            ? 'bg-[#EDF5DE]'
+                            ? 'bg-indigo-50'
                             : step.status === 'cancelled'
-                              ? 'bg-[#F5F6F0] opacity-70'
+                              ? 'bg-slate-50 opacity-70'
                               : 'bg-white'
                       }`}
                     >
-                      <div className="font-semibold text-[#262626] flex items-center gap-1.5">
-                        <span className="font-mono tabular-nums text-[#426B00]">
+                      <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                        <span className="font-mono tabular-nums text-indigo-700">
                           {step.stepNumber}.
                         </span>
                         <span>{step.title}</span>
                         {step.status === 'completed' && (
-                          <CheckCircle2 className="w-4 h-4 text-[#2E9B62] ml-auto shrink-0" />
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 ml-auto shrink-0" />
                         )}
                       </div>
-                      <p className="text-xs text-[#5C6258] mt-0.5 leading-relaxed">
+                      <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
                         {step.description}
                       </p>
                     </li>

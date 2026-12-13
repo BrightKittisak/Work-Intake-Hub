@@ -1,19 +1,32 @@
 import 'dotenv/config';
 import path from 'node:path';
 import express from 'express';
-import { createServer as createViteServer } from 'vite';
-import { createApp } from './server/app';
-
-import { defaultStore } from './server/store';
 
 const PORT = Number(process.env.PORT ?? 3000);
+const RETENTION_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 async function startServer() {
+  const { register } = await import('tsx/esm/api');
+  register();
+
+  const [{ createApp }, { defaultStore }] = await Promise.all([
+    import('./server/app'),
+    import('./server/store'),
+  ]);
+
   await defaultStore.initMongoIfConfigured();
+  await defaultStore.enforcePdpaRetention();
+
+  const retentionTimer = setInterval(() => {
+    void defaultStore.enforcePdpaRetention();
+  }, RETENTION_INTERVAL_MS);
+  retentionTimer.unref();
+
   const { app } = createApp({ store: defaultStore });
   console.log(`Storage mode: ${defaultStore.getDbMode()}`);
 
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',

@@ -240,6 +240,19 @@ export default function App() {
     };
   }, [showNotifications, showUserMenu, mobileNavOpen]);
 
+  useEffect(() => {
+    const handleGlobalShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        const searchEl = document.getElementById('global-req-search') as HTMLInputElement | null;
+        searchEl?.focus();
+        searchEl?.select();
+      }
+    };
+    window.addEventListener('keydown', handleGlobalShortcut);
+    return () => window.removeEventListener('keydown', handleGlobalShortcut);
+  }, []);
+
   const handleSessionExpired = useCallback(() => {
     setUser(null);
     setSelectedRequest(null);
@@ -293,7 +306,7 @@ export default function App() {
     ) => {
       const targetQuery = queryOverride ?? requestQueryRef.current;
       const targetAuditFilters = auditFiltersOverride ?? auditFiltersRef.current;
-      const [reqRes, fullReqRes, metaRes, notifRes, sopRes] = await Promise.all([
+      const [reqRes, fullReqRes, metaRes, notifRes, sopRes, healthRes] = await Promise.all([
         api.getRequests({
           page: targetQuery.page,
           pageSize: targetQuery.pageSize,
@@ -310,8 +323,10 @@ export default function App() {
         api.getMetadata(),
         api.getNotifications(),
         api.getSops(),
+        api.getHealth(),
       ]);
 
+      setRuntimeStatus({ dbMode: healthRes.dbMode, aiMode: healthRes.aiMode });
       setRequests(reqRes.requests);
       setDashboardRequests(fullReqRes.requests);
       setPaginationMeta({
@@ -352,7 +367,11 @@ export default function App() {
         const refreshed =
           reqRes.requests.find((r) => r.id === activeSelected.id) ??
           fullList.find((r) => r.id === activeSelected.id);
-        if (refreshed) {
+        if (
+          refreshed &&
+          (refreshed.updatedAt !== activeSelected.updatedAt ||
+            refreshed.comments.length !== activeSelected.comments.length)
+        ) {
           setSelectedRequest(refreshed);
         }
       }
@@ -450,6 +469,42 @@ export default function App() {
       auditFilters,
     });
   }, [user, booting, activeTab, settingsSubTab, requestQuery, selectedRequest?.id, auditFilters]);
+
+  // Background auto-sync across multi-user sessions when tab is active
+  useEffect(() => {
+    if (!user || booting) return;
+    let disposed = false;
+    let inFlight = false;
+
+    const syncNow = async () => {
+      if (disposed || inFlight || document.visibilityState !== 'visible') return;
+      inFlight = true;
+      try {
+        await loadWorkspaceData(user);
+      } catch {
+        // Ignore transient background refresh errors cleanly
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    const intervalId = window.setInterval(() => {
+      void syncNow();
+    }, 15000);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void syncNow();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      disposed = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [user, booting, loadWorkspaceData]);
 
   const handleQueryChange = (patch: Partial<RequestTableQuery>) => {
     const next = { ...requestQuery, ...patch };
@@ -588,7 +643,7 @@ export default function App() {
 
   if (booting) {
     return (
-      <div className="min-h-screen bg-[#F5F6F0] flex items-center justify-center text-sm text-[#5C6258]">
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center text-sm text-[#475569]">
         กำลังตรวจสอบสถานะความปลอดภัยและเซสชัน...
       </div>
     );
@@ -599,7 +654,7 @@ export default function App() {
       <MotionConfig reducedMotion="user">
         <div>
           {authBannerNotice && (
-            <div className="bg-[#FDF6EB] border-b border-[#F2D9B1] px-4 py-2.5 text-center text-[13px] font-medium text-[#9A630E]">
+            <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-center text-[13px] font-medium text-amber-800">
               {authBannerNotice}
             </div>
           )}
@@ -662,25 +717,25 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen bg-[#F5F6F0] text-[#262626] flex">
-        {/* Desktop Collapsible Sidebar */}
+      <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex">
+        {/* Desktop Obsidian Command Sidebar */}
         <aside
-          className={`hidden lg:flex lg:flex-col lg:sticky lg:top-0 lg:h-screen shrink-0 bg-white border-r border-[#E7E9E1] transition-[width] duration-200 ${
+          className={`hidden lg:flex lg:flex-col lg:sticky lg:top-0 lg:h-screen shrink-0 bg-[#0B1120] text-slate-200 border-r border-slate-800/80 transition-[width] duration-200 ${
             sidebarCollapsed ? 'w-[76px]' : 'w-64'
           }`}
         >
           {/* Logo Header */}
-          <div className="h-16 px-4 border-b border-[#E7E9E1] flex items-center justify-between gap-2">
+          <div className="h-16 px-4 border-b border-slate-800/80 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-xl bg-[#503D3D] flex items-center justify-center shrink-0">
-                <Layers className="w-4 h-4 text-[#76B900]" />
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-500 to-sky-500 flex items-center justify-center shrink-0 shadow-sm">
+                <Layers className="w-4 h-4 text-white" />
               </div>
               {!sidebarCollapsed && (
                 <div className="min-w-0 leading-tight">
-                  <div className="text-[15px] font-semibold tracking-tight text-[#262626] truncate">
-                    FlowDesk
+                  <div className="text-[15px] font-semibold tracking-tight text-white truncate">
+                    Work Intake Hub
                   </div>
-                  <div className="text-[11px] text-[#737373] truncate">
+                  <div className="text-[11px] text-slate-400 truncate">
                     Employee Operations
                   </div>
                 </div>
@@ -698,18 +753,18 @@ export default function App() {
                   type="button"
                   title={sidebarCollapsed ? label : undefined}
                   onClick={() => handleTabChange(id)}
-                  className={`relative w-full flex items-center justify-between gap-2.5 px-3 py-2.5 min-h-[42px] text-[13px] font-semibold rounded-xl transition-colors text-left ${
+                  className={`relative w-full flex items-center justify-between gap-2.5 px-3 py-2.5 min-h-[42px] text-[13px] font-medium rounded-xl transition-colors text-left border ${
                     active
-                      ? 'bg-[#EDF5DE] text-[#426B00]'
-                      : 'text-[#5C6258] hover:bg-[#F5F6F0] hover:text-[#262626]'
+                      ? 'bg-indigo-500/15 text-white border-indigo-500/30 font-semibold'
+                      : 'border-transparent text-slate-400 hover:bg-slate-800/60 hover:text-slate-100'
                   }`}
                 >
                   <span className={`flex items-center gap-2.5 min-w-0 ${sidebarCollapsed ? 'mx-auto' : ''}`}>
-                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#426B00]' : 'text-[#737373]'}`} />
+                    <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-indigo-400' : 'text-slate-400'}`} />
                     {!sidebarCollapsed && <span className="truncate">{label}</span>}
                   </span>
                   {sidebarCollapsed && badge !== undefined && id === 'notifications' && (
-                    <span className="absolute top-1.5 right-2 font-mono tabular-nums text-[10px] font-bold text-[#426B00]">
+                    <span className="absolute top-1.5 right-2 font-mono tabular-nums text-[10px] font-bold text-indigo-400">
                       {badge}
                     </span>
                   )}
@@ -717,8 +772,8 @@ export default function App() {
                     <span
                       className={`font-mono tabular-nums text-xs px-1.5 py-0.5 rounded-md shrink-0 ${
                         active
-                          ? 'bg-white text-[#426B00]'
-                          : 'bg-[#F5F6F0] text-[#5C6258]'
+                          ? 'bg-indigo-500/30 text-indigo-100'
+                          : 'bg-slate-800 text-slate-300'
                       }`}
                     >
                       {badge}
@@ -730,11 +785,11 @@ export default function App() {
           </nav>
 
           {/* Bottom User & Collapse Controls */}
-          <div className="p-3 border-t border-[#E7E9E1] space-y-2.5 text-xs">
+          <div className="p-3 border-t border-slate-800/80 space-y-2.5 text-xs">
             {!sidebarCollapsed && (
-              <div className="px-2 py-1.5 space-y-0.5">
-                <div className="text-[13px] font-semibold text-[#262626] truncate">{user.displayName}</div>
-                <div className="text-[11px] text-[#737373] font-mono truncate">
+              <div className="px-2.5 py-2 rounded-xl bg-slate-900/90 border border-slate-800 space-y-0.5">
+                <div className="text-[13px] font-semibold text-white truncate">{user.displayName}</div>
+                <div className="text-[11px] text-slate-400 font-mono truncate">
                   {user.role} · {user.department.replace(/\s*\(.*?\)\s*/g, '')}
                 </div>
               </div>
@@ -743,7 +798,7 @@ export default function App() {
               type="button"
               onClick={() => setSidebarCollapsed((v) => !v)}
               aria-label={sidebarCollapsed ? 'ขยายแถบเมนู' : 'ย่อแถบเมนู'}
-              className="w-full min-h-[38px] inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-semibold text-[#5C6258] hover:text-[#262626] bg-[#F5F6F0] hover:bg-[#EDF5DE] border border-[#E7E9E1] rounded-xl transition-colors"
+              className="w-full min-h-[38px] inline-flex items-center justify-center gap-2 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-xl transition-colors"
             >
               {sidebarCollapsed ? (
                 <PanelLeftOpen className="w-4 h-4 shrink-0" />
@@ -765,27 +820,27 @@ export default function App() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.16 }}
-              className="fixed inset-0 z-50 lg:hidden bg-[#262626]/45 flex"
+              className="fixed inset-0 z-50 lg:hidden bg-slate-950/50 backdrop-blur-xs flex"
             >
               <motion.aside
                 initial={{ x: -280 }}
                 animate={{ x: 0 }}
                 exit={{ x: -280 }}
                 transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                className="w-72 bg-white h-full border-r border-[#E7E9E1] flex flex-col"
+                className="w-72 bg-[#0B1120] text-slate-200 h-full border-r border-slate-800 flex flex-col"
               >
-                <div className="h-14 px-4 border-b border-[#E7E9E1] flex items-center justify-between">
+                <div className="h-14 px-4 border-b border-slate-800 flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <div className="w-7 h-7 rounded-lg bg-[#503D3D] flex items-center justify-center">
-                      <Layers className="w-3.5 h-3.5 text-[#76B900]" />
+                    <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-indigo-500 to-sky-500 flex items-center justify-center">
+                      <Layers className="w-3.5 h-3.5 text-white" />
                     </div>
-                    <span className="text-sm font-semibold text-[#262626]">FlowDesk</span>
+                    <span className="text-sm font-semibold text-white">Work Intake Hub</span>
                   </div>
                   <button
                     type="button"
                     aria-label="ปิดเมนู"
                     onClick={() => setMobileNavOpen(false)}
-                    className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[#737373] hover:text-[#262626] rounded-lg"
+                    className="min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-white rounded-lg"
                   >
                     <X className="w-5 h-5" />
                   </button>
@@ -797,18 +852,18 @@ export default function App() {
                       key={id}
                       type="button"
                       onClick={() => handleTabChange(id)}
-                      className={`w-full flex items-center justify-between gap-2.5 px-3 min-h-[44px] py-2.5 text-[13px] font-semibold rounded-xl text-left transition-colors ${
+                      className={`w-full flex items-center justify-between gap-2.5 px-3 min-h-[44px] py-2.5 text-[13px] font-semibold rounded-xl text-left transition-colors border ${
                         activeTab === id
-                          ? 'bg-[#EDF5DE] text-[#426B00]'
-                          : 'text-[#5C6258] hover:bg-[#F5F6F0]'
+                          ? 'bg-indigo-500/15 text-white border-indigo-500/30'
+                          : 'border-transparent text-slate-400 hover:bg-slate-800/60 hover:text-white'
                       }`}
                     >
                       <span className="flex items-center gap-2.5">
-                        <Icon className="w-4 h-4 shrink-0" />
+                        <Icon className={`w-4 h-4 shrink-0 ${activeTab === id ? 'text-indigo-400' : 'text-slate-400'}`} />
                         <span>{label}</span>
                       </span>
                       {badge !== undefined && (
-                        <span className="font-mono tabular-nums text-xs px-1.5 py-0.5 rounded bg-[#F5F6F0] text-[#262626]">
+                        <span className="font-mono tabular-nums text-xs px-1.5 py-0.5 rounded bg-slate-800 text-slate-200">
                           {badge}
                         </span>
                       )}
@@ -816,10 +871,10 @@ export default function App() {
                   ))}
                 </nav>
 
-                <div className="p-4 border-t border-[#E7E9E1] space-y-2.5 text-xs">
+                <div className="p-4 border-t border-slate-800 space-y-2.5 text-xs">
                   <div>
-                    <div className="text-[13px] font-semibold text-[#262626]">{user.displayName}</div>
-                    <div className="text-[11px] font-mono text-[#737373]">
+                    <div className="text-[13px] font-semibold text-white">{user.displayName}</div>
+                    <div className="text-[11px] font-mono text-slate-400">
                       {user.role} · {user.department.replace(/\s*\(.*?\)\s*/g, '')}
                     </div>
                   </div>
@@ -829,7 +884,7 @@ export default function App() {
                       setMobileNavOpen(false);
                       setShowChangePasswordModal(true);
                     }}
-                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[13px] font-semibold border border-[#E7E9E1] rounded-xl text-[#262626] hover:bg-[#F5F6F0]"
+                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[13px] font-semibold border border-slate-700 rounded-xl text-slate-200 hover:bg-slate-800"
                   >
                     <KeyRound className="w-4 h-4" />
                     <span>เปลี่ยนรหัสผ่าน</span>
@@ -837,7 +892,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[13px] font-semibold border border-[#F3C5C5] bg-[#FDF1F1] rounded-xl text-[#DC5555]"
+                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-[13px] font-semibold border border-red-500/30 bg-red-500/10 rounded-xl text-red-300"
                   >
                     <LogOut className="w-4 h-4" />
                     <span>ออกจากระบบ</span>
@@ -856,15 +911,15 @@ export default function App() {
 
         {/* Main Content Area */}
         <div className="flex-1 flex flex-col min-w-0">
-          {/* Top Navigation Bar */}
-          <header className="h-16 bg-white border-b border-[#E7E9E1] px-4 md:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
+          {/* Frosted Glass Top Navigation Bar */}
+          <header className="h-16 bg-white/85 backdrop-blur-md border-b border-slate-200 px-4 md:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
             {/* Left: Mobile Trigger + Breadcrumb */}
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
                 aria-label="เปิดเมนูนำทาง"
                 onClick={() => setMobileNavOpen(true)}
-                className="lg:hidden min-w-[40px] min-h-[40px] -ml-1 flex items-center justify-center text-[#5C6258] hover:text-[#262626] rounded-xl"
+                className="lg:hidden min-w-[40px] min-h-[40px] -ml-1 flex items-center justify-center text-slate-600 hover:text-slate-900 rounded-xl"
               >
                 <Menu className="w-5 h-5" />
               </button>
@@ -873,21 +928,21 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleTabChange('dashboard')}
-                  className="font-semibold text-[#737373] hover:text-[#262626] hidden sm:inline whitespace-nowrap transition-colors"
+                  className="font-semibold text-slate-500 hover:text-slate-900 hidden sm:inline whitespace-nowrap transition-colors"
                 >
-                  FlowDesk
+                  Work Intake Hub
                 </button>
-                <ChevronRight className="w-3.5 h-3.5 text-[#737373] hidden sm:inline shrink-0" />
-                <span className="font-semibold text-[#262626] truncate">{activeNavLabel}</span>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400 hidden sm:inline shrink-0" />
+                <span className="font-semibold text-slate-900 truncate">{activeNavLabel}</span>
               </nav>
             </div>
 
-            {/* Center/Right: Global Search */}
+            {/* Center/Right: Global Search with shortcut cue */}
             <form
               onSubmit={handleGlobalSearchSubmit}
               className="hidden md:flex items-center relative w-full max-w-xs lg:max-w-sm"
             >
-              <Search className="w-4 h-4 text-[#737373] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <label htmlFor="global-req-search" className="sr-only">
                 ค้นหาคำร้องทั่วทั้งระบบ
               </label>
@@ -903,8 +958,13 @@ export default function App() {
                     handleQueryChange({ search: val, page: 1 });
                   }
                 }}
-                className="w-full min-h-[38px] pl-10 pr-3.5 py-1.5 text-[13px] bg-[#F5F6F0] focus:bg-white border border-[#E7E9E1] rounded-xl text-[#262626] focus:outline-none focus:border-[#426B00] transition-colors"
+                className="w-full min-h-[38px] pl-10 pr-14 py-1.5 text-[13px] bg-slate-100/80 focus:bg-white border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-all"
               />
+              {!globalSearchText && (
+                <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono font-medium text-slate-400 bg-white border border-slate-200 rounded-md">
+                  Ctrl K
+                </kbd>
+              )}
             </form>
 
             {/* Right: Mobile Search + Quick Create + Notifications + User Menu */}
@@ -918,7 +978,7 @@ export default function App() {
                     document.getElementById('req-search')?.focus();
                   }, 60);
                 }}
-                className="md:hidden inline-flex items-center justify-center min-h-[38px] min-w-[38px] text-[#5C6258] hover:text-[#262626] border border-[#E7E9E1] rounded-xl bg-[#F5F6F0] hover:bg-white transition-colors shrink-0"
+                className="md:hidden inline-flex items-center justify-center min-h-[38px] min-w-[38px] text-slate-600 hover:text-slate-900 border border-slate-200 rounded-xl bg-slate-50 hover:bg-white transition-colors shrink-0"
               >
                 <Search className="w-4 h-4" />
               </button>
@@ -927,7 +987,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(true)}
-                  className="hidden sm:inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-[13px] font-semibold text-white bg-[#426B00] hover:bg-[#355600] rounded-xl shadow-xs transition-colors whitespace-nowrap shrink-0"
+                  className="hidden sm:inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-[13px] font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition-colors whitespace-nowrap shrink-0"
                 >
                   <Plus className="w-4 h-4 shrink-0" />
                   <span>สร้างคำร้องด่วน</span>
@@ -942,11 +1002,11 @@ export default function App() {
                   setShowNotifications((v) => !v);
                   setShowUserMenu(false);
                 }}
-                className="relative inline-flex items-center justify-center gap-1.5 min-h-[38px] min-w-[38px] px-2.5 text-[#5C6258] hover:text-[#262626] border border-[#E7E9E1] rounded-xl bg-[#F5F6F0] hover:bg-white transition-colors whitespace-nowrap shrink-0"
+                className="relative inline-flex items-center justify-center gap-1.5 min-h-[38px] min-w-[38px] px-2.5 text-slate-600 hover:text-slate-900 border border-slate-200 rounded-xl bg-slate-50 hover:bg-white transition-colors whitespace-nowrap shrink-0"
               >
                 <Bell className="w-4 h-4 shrink-0" />
                 {unreadCount > 0 && (
-                  <span className="font-mono tabular-nums text-xs font-semibold text-[#426B00]">
+                  <span className="font-mono tabular-nums text-xs font-semibold text-indigo-600">
                     {unreadCount}
                   </span>
                 )}
@@ -960,16 +1020,16 @@ export default function App() {
                   setShowUserMenu((v) => !v);
                   setShowNotifications(false);
                 }}
-                className="inline-flex items-center gap-2 min-h-[38px] pl-1.5 pr-2.5 py-1 border border-[#E7E9E1] rounded-xl bg-white hover:bg-[#F5F6F0] transition-colors shrink-0"
+                className="inline-flex items-center gap-2 min-h-[38px] pl-1.5 pr-2.5 py-1 border border-slate-200 rounded-xl bg-white hover:bg-slate-50 transition-colors shrink-0"
               >
-                <span className="w-7 h-7 rounded-lg bg-[#503D3D] text-white font-mono text-[11px] font-semibold flex items-center justify-center shrink-0">
+                <span className="w-7 h-7 rounded-lg bg-slate-900 text-white font-mono text-[11px] font-semibold flex items-center justify-center shrink-0">
                   {getUserInitials(user.displayName)}
                 </span>
                 <div className="hidden sm:block text-left leading-tight">
-                  <div className="text-xs font-semibold text-[#262626] max-w-[110px] truncate">
+                  <div className="text-xs font-semibold text-slate-900 max-w-[110px] truncate">
                     {user.displayName}
                   </div>
-                  <div className="text-[10px] font-mono font-semibold text-[#737373]">
+                  <div className="text-[10px] font-mono font-semibold text-slate-500">
                     {user.role}
                   </div>
                 </div>
@@ -983,16 +1043,16 @@ export default function App() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 4 }}
                     transition={{ duration: 0.15 }}
-                    className="absolute right-0 top-12 z-40 w-[min(23rem,calc(100vw-2rem))] bg-white border border-[#E7E9E1] rounded-2xl p-4 space-y-3 shadow-[0_12px_32px_rgba(38,38,38,0.10)]"
+                    className="absolute right-0 top-12 z-40 w-[min(23rem,calc(100vw-2rem))] bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-lg"
                   >
-                    <div className="flex items-center justify-between gap-2 border-b border-[#E7E9E1] pb-2.5">
-                      <span className="text-[13px] font-semibold text-[#262626]">การแจ้งเตือนล่าสุด</span>
+                    <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2.5">
+                      <span className="text-[13px] font-semibold text-slate-900">การแจ้งเตือนล่าสุด</span>
                       <div className="flex items-center gap-3">
                         {unreadCount > 0 && (
                           <button
                             type="button"
                             onClick={handleMarkAllNotifsRead}
-                            className="text-xs font-semibold text-[#426B00] hover:underline"
+                            className="text-xs font-semibold text-indigo-600 hover:underline"
                           >
                             อ่านทั้งหมด
                           </button>
@@ -1001,7 +1061,7 @@ export default function App() {
                           type="button"
                           aria-label="ปิดการแจ้งเตือน"
                           onClick={() => setShowNotifications(false)}
-                          className="text-[#737373] hover:text-[#262626]"
+                          className="text-slate-400 hover:text-slate-900"
                         >
                           <X className="w-4 h-4" />
                         </button>
@@ -1009,9 +1069,9 @@ export default function App() {
                     </div>
 
                     {notifications.length === 0 ? (
-                      <p className="text-[13px] text-[#737373] py-4 text-center">ไม่มีการแจ้งเตือนใหม่</p>
+                      <p className="text-[13px] text-slate-500 py-4 text-center">ไม่มีการแจ้งเตือนใหม่</p>
                     ) : (
-                      <div className="divide-y divide-[#E7E9E1] max-h-72 overflow-y-auto">
+                      <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
                         {notifications.slice(0, 6).map((n) => (
                           <button
                             key={n.id}
@@ -1019,12 +1079,12 @@ export default function App() {
                             onClick={() => handleNotificationClick(n)}
                             className={`w-full text-left py-2.5 px-2.5 rounded-xl text-[13px] transition-colors ${
                               n.read
-                                ? 'bg-white text-[#5C6258] hover:bg-[#F5F6F0]'
-                                : 'bg-[#EDF5DE] text-[#262626]'
+                                ? 'bg-white text-slate-600 hover:bg-slate-50'
+                                : 'bg-indigo-50/70 text-slate-900'
                             }`}
                           >
                             <div className="font-semibold">{n.title}</div>
-                            <div className="text-xs text-[#737373] mt-0.5 leading-relaxed">{n.message}</div>
+                            <div className="text-xs text-slate-500 mt-0.5 leading-relaxed">{n.message}</div>
                           </button>
                         ))}
                       </div>
@@ -1033,7 +1093,7 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => handleTabChange('notifications')}
-                      className="w-full min-h-[38px] text-center text-xs font-semibold text-[#426B00] hover:bg-[#EDF5DE] border border-[#E7E9E1] rounded-xl transition-colors"
+                      className="w-full min-h-[38px] text-center text-xs font-semibold text-indigo-600 hover:bg-indigo-50 border border-slate-200 rounded-xl transition-colors"
                     >
                       ดูทั้งหมดใน Notification Center
                     </button>
@@ -1049,12 +1109,12 @@ export default function App() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 4 }}
                     transition={{ duration: 0.15 }}
-                    className="absolute right-0 top-12 z-40 w-64 bg-white border border-[#E7E9E1] rounded-2xl p-2 space-y-1 shadow-[0_12px_32px_rgba(38,38,38,0.10)] text-[13px]"
+                    className="absolute right-0 top-12 z-40 w-64 bg-white border border-slate-200 rounded-2xl p-2 space-y-1 shadow-lg text-[13px]"
                   >
-                    <div className="px-3 py-2.5 border-b border-[#E7E9E1]">
-                      <div className="font-semibold text-[#262626] truncate">{user.displayName}</div>
-                      <div className="text-xs text-[#737373] truncate">{user.email}</div>
-                      <div className="text-[11px] font-mono text-[#426B00] mt-0.5">
+                    <div className="px-3 py-2.5 border-b border-slate-100">
+                      <div className="font-semibold text-slate-900 truncate">{user.displayName}</div>
+                      <div className="text-xs text-slate-500 truncate">{user.email}</div>
+                      <div className="text-[11px] font-mono text-indigo-600 mt-0.5">
                         {user.role} · {user.department.replace(/\s*\(.*?\)\s*/g, '')}
                       </div>
                     </div>
@@ -1064,9 +1124,9 @@ export default function App() {
                         setShowUserMenu(false);
                         setShowChangePasswordModal(true);
                       }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-[#262626] hover:bg-[#F5F6F0] text-left"
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-slate-800 hover:bg-slate-100 text-left"
                     >
-                      <KeyRound className="w-4 h-4 text-[#426B00]" />
+                      <KeyRound className="w-4 h-4 text-indigo-600" />
                       <span>เปลี่ยนรหัสผ่าน</span>
                     </button>
                     <button
@@ -1075,15 +1135,15 @@ export default function App() {
                         setSettingsSubTab('pdpa');
                         handleTabChange('settings');
                       }}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-[#262626] hover:bg-[#F5F6F0] text-left"
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-slate-800 hover:bg-slate-100 text-left"
                     >
-                      <Settings className="w-4 h-4 text-[#426B00]" />
+                      <Settings className="w-4 h-4 text-indigo-600" />
                       <span>ตั้งค่า & PDPA</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleLogout}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-[#DC5555] hover:bg-[#FDF1F1] text-left"
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-red-600 hover:bg-red-50 text-left"
                     >
                       <LogOut className="w-4 h-4" />
                       <span>ออกจากระบบ</span>
@@ -1127,14 +1187,14 @@ export default function App() {
                 <div className="space-y-5">
                   <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
                     <div>
-                      <h1 className="text-[26px] sm:text-[30px] font-semibold tracking-tight text-[#262626]">
+                      <h1 className="text-[26px] sm:text-[30px] font-semibold tracking-tight text-slate-900">
                         {user.role === 'EMPLOYEE'
                           ? 'คำร้องของฉัน (My Requests)'
                           : user.role === 'STAFF'
                             ? 'งานที่ได้รับมอบหมาย (Assigned Queue)'
                             : 'คำร้องทั้งหมด (Request Management)'}
                       </h1>
-                      <p className="text-sm text-[#5C6258] mt-1">
+                      <p className="text-sm text-slate-600 mt-1">
                         {user.role === 'EMPLOYEE'
                           ? 'ติดตามสถานะคำร้องที่คุณเป็นผู้ยื่นเรื่อง พร้อมดูคำแนะนำ AI และความคืบหน้า'
                           : user.role === 'STAFF'
@@ -1145,14 +1205,14 @@ export default function App() {
 
                     <div className="flex items-center gap-5 text-[13px] shrink-0">
                       <div>
-                        <span className="text-[#737373]">กำลังดำเนินการ: </span>
-                        <span className="font-mono tabular-nums font-semibold text-[#262626]">
+                        <span className="text-slate-500">กำลังดำเนินการ: </span>
+                        <span className="font-mono tabular-nums font-semibold text-slate-900">
                           {openRequestsCount}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#737373]">เสร็จสิ้นแล้ว: </span>
-                        <span className="font-mono tabular-nums font-semibold text-[#426B00]">
+                        <span className="text-slate-500">เสร็จสิ้นแล้ว: </span>
+                        <span className="font-mono tabular-nums font-semibold text-indigo-600">
                           {completedCount}
                         </span>
                       </div>
@@ -1160,7 +1220,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => handleTabChange('create')}
-                          className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-semibold text-white bg-[#426B00] hover:bg-[#355600] rounded-xl shadow-xs transition-colors whitespace-nowrap"
+                          className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 text-[13px] font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition-colors whitespace-nowrap"
                         >
                           <Plus className="w-4 h-4" />
                           <span>สร้างคำร้องใหม่</span>
@@ -1243,23 +1303,23 @@ export default function App() {
               {activeTab === 'settings' && (
                 <div className="space-y-6">
                   <div>
-                    <h1 className="text-[26px] sm:text-[30px] font-semibold tracking-tight text-[#262626]">
+                    <h1 className="text-[26px] sm:text-[30px] font-semibold tracking-tight text-slate-900">
                       การตั้งค่าและความปลอดภัย (Settings)
                     </h1>
-                    <p className="text-sm text-[#5C6258] mt-1">
+                    <p className="text-sm text-slate-600 mt-1">
                       จัดการบัญชีผู้ใช้ สิทธิ์ข้อมูลส่วนบุคคล (PDPA) โครงสร้างหน่วยงาน และประวัติ Audit Logs
                     </p>
                   </div>
 
                   {/* Settings Sub-tabs */}
-                  <div className="inline-flex max-w-full items-center gap-1 overflow-x-auto p-1 bg-white border border-[#E7E9E1] rounded-xl shadow-[0_1px_2px_rgba(38,38,38,0.03)]">
+                  <div className="inline-flex max-w-full items-center gap-1 overflow-x-auto p-1 bg-white border border-slate-200 rounded-xl">
                     <button
                       type="button"
                       onClick={() => setSettingsSubTab('account')}
                       className={`min-h-[38px] px-3.5 py-1.5 text-[13px] font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all ${
                         settingsSubTab === 'account'
-                          ? 'bg-[#EDF5DE] text-[#426B00]'
-                          : 'text-[#737373] hover:text-[#262626]'
+                          ? 'bg-indigo-50 text-indigo-700'
+                          : 'text-slate-500 hover:text-slate-900'
                       }`}
                     >
                       บัญชีและความปลอดภัย
@@ -1269,8 +1329,8 @@ export default function App() {
                       onClick={() => setSettingsSubTab('pdpa')}
                       className={`min-h-[38px] px-3.5 py-1.5 text-[13px] font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all ${
                         settingsSubTab === 'pdpa'
-                          ? 'bg-[#EDF5DE] text-[#426B00]'
-                          : 'text-[#737373] hover:text-[#262626]'
+                          ? 'bg-indigo-50 text-indigo-700'
+                          : 'text-slate-500 hover:text-slate-900'
                       }`}
                     >
                       ศูนย์ข้อมูลส่วนบุคคล (PDPA)
@@ -1282,8 +1342,8 @@ export default function App() {
                           onClick={() => setSettingsSubTab('governance')}
                           className={`min-h-[38px] px-3.5 py-1.5 text-[13px] font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all ${
                             settingsSubTab === 'governance'
-                              ? 'bg-[#EDF5DE] text-[#426B00]'
-                              : 'text-[#737373] hover:text-[#262626]'
+                              ? 'bg-indigo-50 text-indigo-700'
+                              : 'text-slate-500 hover:text-slate-900'
                           }`}
                         >
                           แผนก บุคลากร และ SOP
@@ -1293,8 +1353,8 @@ export default function App() {
                           onClick={() => setSettingsSubTab('audit')}
                           className={`min-h-[38px] px-3.5 py-1.5 text-[13px] font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all ${
                             settingsSubTab === 'audit'
-                              ? 'bg-[#EDF5DE] text-[#426B00]'
-                              : 'text-[#737373] hover:text-[#262626]'
+                              ? 'bg-indigo-50 text-indigo-700'
+                              : 'text-slate-500 hover:text-slate-900'
                           }`}
                         >
                           Audit Logs
@@ -1305,35 +1365,35 @@ export default function App() {
 
                   {settingsSubTab === 'account' && (
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                      <section className="bg-white border border-[#E7E9E1] rounded-2xl p-6 space-y-4 shadow-[0_1px_3px_rgba(38,38,38,0.04)]">
-                        <h2 className="text-base font-semibold text-[#262626]">
+                      <section className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+                        <h2 className="text-base font-semibold text-slate-900">
                           ข้อมูลบัญชีผู้ใช้งานปัจจุบัน
                         </h2>
-                        <div className="divide-y divide-[#E7E9E1] text-[13px]">
+                        <div className="divide-y divide-slate-100 text-[13px]">
                           <div className="flex justify-between py-2.5">
-                            <span className="text-[#737373]">ชื่อ-นามสกุล</span>
-                            <span className="font-semibold text-[#262626]">{user.displayName}</span>
+                            <span className="text-slate-500">ชื่อ-นามสกุล</span>
+                            <span className="font-semibold text-slate-900">{user.displayName}</span>
                           </div>
                           <div className="flex justify-between py-2.5">
-                            <span className="text-[#737373]">อีเมลองค์กร</span>
-                            <span className="font-mono text-[#262626]">{user.email}</span>
+                            <span className="text-slate-500">อีเมลองค์กร</span>
+                            <span className="font-mono text-slate-900">{user.email}</span>
                           </div>
                           <div className="flex justify-between py-2.5">
-                            <span className="text-[#737373]">บทบาท (RBAC Role)</span>
-                            <span className="font-mono font-semibold text-[#426B00]">{user.role}</span>
+                            <span className="text-slate-500">บทบาท (RBAC Role)</span>
+                            <span className="font-mono font-semibold text-indigo-600">{user.role}</span>
                           </div>
                           <div className="flex justify-between py-2.5">
-                            <span className="text-[#737373]">หน่วยงาน</span>
-                            <span className="font-medium text-[#262626]">{user.department}</span>
+                            <span className="text-slate-500">หน่วยงาน</span>
+                            <span className="font-medium text-slate-900">{user.department}</span>
                           </div>
                         </div>
                       </section>
 
-                      <section className="bg-white border border-[#E7E9E1] rounded-2xl p-6 space-y-4 shadow-[0_1px_3px_rgba(38,38,38,0.04)]">
-                        <h2 className="text-base font-semibold text-[#262626]">
+                      <section className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
+                        <h2 className="text-base font-semibold text-slate-900">
                           ความปลอดภัยและรหัสผ่าน
                         </h2>
-                        <p className="text-[13px] text-[#5C6258] leading-relaxed">
+                        <p className="text-[13px] text-slate-600 leading-relaxed">
                           โหมดระบบปัจจุบัน: {runtimeStatus.dbMode === 'mongodb' ? 'MongoDB' : 'In-Memory Workspace'} · AI Engine:{' '}
                           {runtimeStatus.aiMode === 'live' ? 'Live Gemini Proxy' : 'Demo Rule-Based AI'}
                         </p>
@@ -1341,7 +1401,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={() => setShowChangePasswordModal(true)}
-                            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold text-white bg-[#426B00] hover:bg-[#355600] rounded-xl transition-colors whitespace-nowrap shrink-0"
+                            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors whitespace-nowrap shrink-0"
                           >
                             <KeyRound className="w-4 h-4" />
                             <span>เปลี่ยนรหัสผ่าน</span>
@@ -1349,7 +1409,7 @@ export default function App() {
                           <button
                             type="button"
                             onClick={handleLogout}
-                            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold text-[#DC5555] bg-[#FDF1F1] hover:bg-[#FAE0E0] border border-[#F3C5C5] rounded-xl transition-colors whitespace-nowrap shrink-0"
+                            className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl transition-colors whitespace-nowrap shrink-0"
                           >
                             <LogOut className="w-4 h-4" />
                             <span>ออกจากระบบ</span>
@@ -1389,7 +1449,7 @@ export default function App() {
         {/* Mobile Bottom Thumb-Zone Navigation */}
         <nav
           aria-label="เมนูลัดมือถือ"
-          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-[#E7E9E1] pb-safe"
+          className="lg:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe"
         >
           <div className="grid grid-cols-4 h-14 items-center">
             {mobilePrimaryItems.map(({ id, shortLabel, badge, Icon }) => {
@@ -1400,13 +1460,13 @@ export default function App() {
                   type="button"
                   onClick={() => handleTabChange(id)}
                   className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[48px] text-[11px] font-semibold transition-colors ${
-                    active ? 'text-[#426B00]' : 'text-[#737373]'
+                    active ? 'text-indigo-600' : 'text-slate-500'
                   }`}
                 >
                   <Icon className="w-4 h-4 shrink-0" />
                   <span className="truncate max-w-[72px]">{shortLabel}</span>
                   {badge !== undefined && id === 'notifications' && (
-                    <span className="absolute top-1.5 right-4 text-[10px] font-mono font-bold text-[#426B00]">
+                    <span className="absolute top-1.5 right-4 text-[10px] font-mono font-bold text-indigo-600">
                       {badge}
                     </span>
                   )}
@@ -1418,8 +1478,8 @@ export default function App() {
               onClick={() => setMobileNavOpen(true)}
               className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] text-[11px] font-semibold transition-colors ${
                 !mobilePrimaryItems.some((item) => item.id === activeTab)
-                  ? 'text-[#426B00]'
-                  : 'text-[#737373]'
+                  ? 'text-indigo-600'
+                  : 'text-slate-500'
               }`}
             >
               <MoreHorizontal className="w-4 h-4 shrink-0" />
@@ -1440,10 +1500,10 @@ export default function App() {
               role="status"
               className={`fixed bottom-20 lg:bottom-6 right-4 sm:right-6 z-50 max-w-sm border rounded-xl px-4 py-3 text-[13px] font-medium shadow-lg flex items-center gap-3 ${
                 toast.tone === 'warning'
-                  ? 'bg-[#FDF6EB] border-[#F2D9B1] text-[#9A630E]'
+                  ? 'bg-amber-50 border-amber-200 text-amber-800'
                   : toast.tone === 'info'
-                    ? 'bg-white border-[#E7E9E1] text-[#262626]'
-                    : 'bg-[#EDF5DE] border-[#CFE4A8] text-[#426B00]'
+                    ? 'bg-white border-slate-200 text-slate-900'
+                    : 'bg-slate-900 border-slate-800 text-white'
               }`}
             >
               <span className="leading-snug">{toast.text}</span>

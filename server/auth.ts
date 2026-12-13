@@ -101,23 +101,63 @@ export function resolveActiveSession(
     return null;
   }
 
-  // Sliding session expiration on verified activity
+  // Sliding session expiration on verified activity (avoid bumping cross-instance sync revision)
   session.lastActivityAt = now;
   session.expiresAt = Math.min(session.createdAt + MAX_SESSION_MS, now + getSessionIdleMs());
-  store.saveSession(session);
+  store.saveSession(session, false);
+  return { user: toAuthUser(user), session };
+}
+
+export async function resolveActiveSessionAsync(
+  store: AppStore,
+  req: Request,
+): Promise<{ user: AuthUser; session: SessionRecord } | null> {
+  const rawSid = req.cookies?.[SESSION_COOKIE_NAME];
+  if (!rawSid || typeof rawSid !== 'string' || !/^[a-f0-9]{64}$/.test(rawSid)) {
+    return null;
+  }
+  let session = store.sessions.get(rawSid);
+  if (!session) {
+    session = await store.resolveSessionAcrossInstances(rawSid);
+  }
+  if (!session) return null;
+
+  const now = Date.now();
+  if (now > session.expiresAt || now - session.createdAt > MAX_SESSION_MS) {
+    store.removeSession(rawSid);
+    return null;
+  }
+
+  let user = store.users.get(session.userId);
+  if (!user) {
+    await store.syncFromMongoIfStale(true);
+    user = store.users.get(session.userId);
+  }
+  if (!user || user.disabled) {
+    store.removeSession(rawSid);
+    return null;
+  }
+
+  session.lastActivityAt = now;
+  session.expiresAt = Math.min(session.createdAt + MAX_SESSION_MS, now + getSessionIdleMs());
+  store.saveSession(session, false);
   return { user: toAuthUser(user), session };
 }
 
 export function requireAuth(store: AppStore) {
-  return (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
-    const resolved = resolveActiveSession(store, req);
-    if (!resolved) {
-      res.status(401).json({ error: 'กรุณาเข้าสู่ระบบก่อนดำเนินการ' });
-      return;
+  return async (req: AuthenticatedRequest, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const resolved = await resolveActiveSessionAsync(store, req);
+      if (!resolved) {
+        res.status(401).json({ error: 'กรุณาเข้าสู่ระบบก่อนดำเนินการ' });
+        return;
+      }
+      req.authUser = resolved.user;
+      req.sessionRecord = resolved.session;
+      next();
+    } catch (err) {
+      next(err);
     }
-    req.authUser = resolved.user;
-    req.sessionRecord = resolved.session;
-    next();
   };
 }
 

@@ -63,7 +63,12 @@ async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  // Auth
+  // Health & Auth
+  getHealth: () =>
+    apiFetch<{ ok: boolean; dbMode: RuntimeStatus['dbMode']; aiMode: RuntimeStatus['aiMode'] }>(
+      '/api/health',
+    ),
+
   getAuthStatus: () =>
     apiFetch<{
       workspaceInitialized: boolean;
@@ -222,6 +227,12 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  reanalyzeRequest: (id: string) =>
+    apiFetch<{ request: EmployeeRequest; providerWarning?: string }>(
+      `/api/requests/${encodeURIComponent(id)}/reanalyze`,
+      { method: 'POST' },
+    ),
+
   deleteRequest: (id: string) =>
     apiFetch<{ ok: boolean; deletedId: string }>(`/api/requests/${encodeURIComponent(id)}`, {
       method: 'DELETE',
@@ -287,6 +298,15 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  resetAdminUserPassword: (id: string, newPassword: string) =>
+    apiFetch<{ ok: boolean; user: AuthUser }>(
+      `/api/admin/users/${encodeURIComponent(id)}/reset-password`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ newPassword }),
+      },
+    ),
+
   updateCategory: (category: CategoryDefinition) =>
     apiFetch<{ category: CategoryDefinition }>(
       `/api/admin/categories/${encodeURIComponent(category.id)}`,
@@ -324,4 +344,12 @@ export const api = {
       `/api/admin/pdpa/requests/${encodeURIComponent(id)}`,
       { method: 'PATCH', body: JSON.stringify(payload) },
     ),
+
+  runPdpaRetention: () =>
+    apiFetch<{
+      ok: boolean;
+      anonymizedRequests: number;
+      prunedAuditLogs: number;
+      clearedAttachments: number;
+    }>('/api/admin/pdpa/retention-run', { method: 'POST' }),
 };

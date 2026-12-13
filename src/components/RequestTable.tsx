@@ -59,15 +59,15 @@ interface RequestTableProps {
 function getStatusVisual(status: RequestStatus) {
   switch (status) {
     case 'เสร็จสิ้น':
-      return { Icon: CheckCircle2, className: 'text-[#2E9B62]' };
+      return { Icon: CheckCircle2, className: 'text-emerald-600' };
     case 'กำลังดำเนินการ':
-      return { Icon: Clock, className: 'text-[#426B00]' };
+      return { Icon: Clock, className: 'text-indigo-600' };
     case 'รอข้อมูลเพิ่มเติม':
-      return { Icon: HelpCircle, className: 'text-[#9A630E]' };
+      return { Icon: HelpCircle, className: 'text-amber-600' };
     case 'ยกเลิก':
-      return { Icon: XCircle, className: 'text-[#737373]' };
+      return { Icon: XCircle, className: 'text-slate-500' };
     default:
-      return { Icon: AlertTriangle, className: 'text-[#503D3D]' };
+      return { Icon: AlertTriangle, className: 'text-slate-700' };
   }
 }
 
@@ -115,12 +115,12 @@ export const RequestTable: React.FC<RequestTableProps> = ({
   };
 
   return (
-    <div className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] overflow-hidden">
+    <div className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
       {/* Search + Segmented Status Tabs */}
-      <div className="p-4 sm:p-5 border-b border-[#E7E9E1] space-y-3.5">
+      <div className="p-4 sm:p-5 border-b border-slate-200 space-y-3.5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-[#737373] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <label htmlFor="req-search" className="sr-only">
               ค้นหาคำร้อง
             </label>
@@ -130,18 +130,18 @@ export const RequestTable: React.FC<RequestTableProps> = ({
               placeholder="ค้นหาด้วยรหัสคำร้อง หัวข้อ รายละเอียด ผู้แจ้ง หรือผู้รับผิดชอบ..."
               value={query.search}
               onChange={(e) => onQueryChange({ search: e.target.value, page: 1 })}
-              className="w-full min-h-[42px] pl-10 pr-3.5 py-2 text-[13px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] placeholder:text-[#737373] focus:bg-white focus:outline-none focus:border-[#426B00] focus:ring-2 focus:ring-[#76B900]/20 transition-colors"
+              className="w-full min-h-[42px] pl-10 pr-3.5 py-2 text-[13px] bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-colors"
             />
           </div>
 
-          <div className="flex items-center gap-1 overflow-x-auto p-1 bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl">
+          <div className="flex items-center gap-1 overflow-x-auto p-1 bg-slate-100 border border-slate-200 rounded-xl">
             <button
               type="button"
               onClick={() => onQueryChange({ status: 'ALL', page: 1 })}
               className={`px-3 min-h-[36px] py-1.5 text-[13px] font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all border ${
                 query.status === 'ALL'
-                  ? 'bg-white text-[#426B00] border-[#CFE4A8] shadow-xs'
-                  : 'border-transparent text-[#5C6258] hover:text-[#262626]'
+                  ? 'bg-white text-indigo-700 border-indigo-200 shadow-xs'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
               }`}
             >
               ทั้งหมด ({statusCounts.ALL ?? total})
@@ -153,8 +153,8 @@ export const RequestTable: React.FC<RequestTableProps> = ({
                 onClick={() => onQueryChange({ status: st, page: 1 })}
                 className={`px-3 min-h-[36px] py-1.5 text-[13px] font-semibold rounded-lg whitespace-nowrap shrink-0 transition-all border ${
                   query.status === st
-                    ? 'bg-white text-[#426B00] border-[#CFE4A8] shadow-xs'
-                    : 'border-transparent text-[#5C6258] hover:text-[#262626]'
+                    ? 'bg-white text-indigo-700 border-indigo-200 shadow-xs'
+                    : 'border-transparent text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {st} ({statusCounts[st] ?? 0})
@@ -174,7 +174,7 @@ export const RequestTable: React.FC<RequestTableProps> = ({
             onChange={(e) =>
               onQueryChange({ category: e.target.value as 'ALL' | RequestCategory, page: 1 })
             }
-            className="min-h-[38px] px-3 py-1.5 text-[13px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] focus:bg-white focus:outline-none focus:border-[#426B00] transition-colors"
+            className="min-h-[38px] px-3 py-1.5 text-[13px] bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:border-indigo-500 transition-colors"
           >
             <option value="ALL">ทุกหมวดหมู่</option>
             {Object.entries(CATEGORY_LABELS_TH).map(([k, label]) => (
@@ -191,7 +191,7 @@ export const RequestTable: React.FC<RequestTableProps> = ({
             id="filter-dept"
             value={query.department}
             onChange={(e) => onQueryChange({ department: e.target.value, page: 1 })}
-            className="min-h-[38px] px-3 py-1.5 text-[13px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] max-w-[230px] focus:bg-white focus:outline-none focus:border-[#426B00] transition-colors"
+            className="min-h-[38px] px-3 py-1.5 text-[13px] bg-slate-50 border border-slate-200 rounded-xl text-slate-800 max-w-[230px] focus:bg-white focus:outline-none focus:border-indigo-500 transition-colors"
           >
             <option value="ALL">ทุกแผนกผู้แจ้ง</option>
             {departments.map((d) => (
@@ -210,7 +210,7 @@ export const RequestTable: React.FC<RequestTableProps> = ({
             onChange={(e) =>
               onQueryChange({ priority: e.target.value as 'ALL' | PriorityLevel, page: 1 })
             }
-            className="min-h-[38px] px-3 py-1.5 text-[13px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] focus:bg-white focus:outline-none focus:border-[#426B00] transition-colors"
+            className="min-h-[38px] px-3 py-1.5 text-[13px] bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:bg-white focus:outline-none focus:border-indigo-500 transition-colors"
           >
             <option value="ALL">ทุกระดับความเร่งด่วน</option>
             <option value="High">เร่งด่วนสูง (SLA 4 ชม.)</option>
@@ -218,9 +218,9 @@ export const RequestTable: React.FC<RequestTableProps> = ({
             <option value="Low">ต่ำ (SLA 72 ชม.)</option>
           </select>
 
-          <div className="flex items-center gap-1.5 bg-[#F5F6F0] border border-[#E7E9E1] focus-within:bg-white focus-within:border-[#426B00] rounded-xl px-3 min-h-[38px] text-[13px] text-[#5C6258] transition-colors">
-            <Calendar className="w-3.5 h-3.5 shrink-0 text-[#737373]" />
-            <label htmlFor="filter-date-from" className="text-xs font-medium text-[#737373] shrink-0">
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 focus-within:bg-white focus-within:border-indigo-500 rounded-xl px-3 min-h-[38px] text-[13px] text-slate-600 transition-colors">
+            <Calendar className="w-3.5 h-3.5 shrink-0 text-slate-400" />
+            <label htmlFor="filter-date-from" className="text-xs font-medium text-slate-500 shrink-0">
               ตั้งแต่
             </label>
             <input
@@ -229,9 +229,9 @@ export const RequestTable: React.FC<RequestTableProps> = ({
               aria-label="ตั้งแต่วันที่"
               value={query.dateFrom ?? ''}
               onChange={(e) => onQueryChange({ dateFrom: e.target.value, page: 1 })}
-              className="bg-transparent text-xs text-[#262626] focus:outline-none font-mono tabular-nums"
+              className="bg-transparent text-xs text-slate-900 focus:outline-none font-mono tabular-nums"
             />
-            <label htmlFor="filter-date-to" className="text-xs font-medium text-[#737373] shrink-0">
+            <label htmlFor="filter-date-to" className="text-xs font-medium text-slate-500 shrink-0">
               ถึง
             </label>
             <input
@@ -240,7 +240,7 @@ export const RequestTable: React.FC<RequestTableProps> = ({
               aria-label="ถึงวันที่"
               value={query.dateTo ?? ''}
               onChange={(e) => onQueryChange({ dateTo: e.target.value, page: 1 })}
-              className="bg-transparent text-xs text-[#262626] focus:outline-none font-mono tabular-nums"
+              className="bg-transparent text-xs text-slate-900 focus:outline-none font-mono tabular-nums"
             />
           </div>
 
@@ -249,7 +249,7 @@ export const RequestTable: React.FC<RequestTableProps> = ({
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="min-h-[38px] px-3 py-1.5 text-[13px] font-medium text-[#5C6258] hover:text-[#262626] bg-white border border-[#E7E9E1] rounded-xl hover:bg-[#F5F6F0] whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[38px] px-3 py-1.5 text-[13px] font-medium text-slate-600 hover:text-slate-900 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 whitespace-nowrap shrink-0 transition-colors"
               >
                 ล้างตัวกรอง
               </button>
@@ -262,9 +262,9 @@ export const RequestTable: React.FC<RequestTableProps> = ({
                   page: 1,
                 })
               }
-              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-[#262626] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl hover:bg-[#EDF5DE] hover:border-[#CFE4A8] whitespace-nowrap shrink-0 transition-colors"
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-xl hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 whitespace-nowrap shrink-0 transition-colors"
             >
-              <ArrowUpDown className="w-3.5 h-3.5 text-[#426B00]" />
+              <ArrowUpDown className="w-3.5 h-3.5 text-indigo-600" />
               <span>{query.sort === 'newest' ? 'เรียง: ใหม่ล่าสุดก่อน' : 'เรียง: เก่าสุดก่อน'}</span>
             </button>
           </div>
@@ -273,26 +273,26 @@ export const RequestTable: React.FC<RequestTableProps> = ({
 
       {/* Content */}
       {loading && requests.length === 0 ? (
-        <div className="divide-y divide-[#E7E9E1]">
+        <div className="divide-y divide-slate-200">
           {Array.from({ length: 5 }).map((_, idx) => (
             <div
               key={idx}
               className="h-[68px] bg-white flex items-center justify-between px-5 gap-4"
             >
-              <div className="h-3.5 w-20 bg-[#E7E9E1] rounded shrink-0" />
+              <div className="h-3.5 w-20 bg-slate-200 rounded shrink-0" />
               <div className="space-y-1.5 flex-1 max-w-md">
-                <div className="h-4 w-3/4 bg-[#E7E9E1] rounded" />
-                <div className="h-3 w-1/2 bg-[#F5F6F0] rounded" />
+                <div className="h-4 w-3/4 bg-slate-200 rounded" />
+                <div className="h-3 w-1/2 bg-slate-100 rounded" />
               </div>
-              <div className="hidden sm:block h-5 w-24 bg-[#EDF5DE] rounded shrink-0" />
-              <div className="h-8 w-20 bg-[#F5F6F0] border border-[#E7E9E1] rounded-lg shrink-0" />
+              <div className="hidden sm:block h-5 w-24 bg-indigo-50 rounded shrink-0" />
+              <div className="h-8 w-20 bg-slate-100 border border-slate-200 rounded-lg shrink-0" />
             </div>
           ))}
         </div>
       ) : requests.length === 0 ? (
         <div className="p-12 text-center space-y-3">
-          <p className="text-[15px] font-semibold text-[#262626]">ไม่พบรายการคำร้องที่ตรงกับเงื่อนไข</p>
-          <p className="text-[13px] text-[#737373]">
+          <p className="text-[15px] font-semibold text-slate-900">ไม่พบรายการคำร้องที่ตรงกับเงื่อนไข</p>
+          <p className="text-[13px] text-slate-500">
             {hasActiveFilters
               ? 'ลองล้างตัวกรองหรือคำค้นหาเพื่อดูรายการคำร้องทั้งหมด'
               : userRole === 'EMPLOYEE'
@@ -306,7 +306,7 @@ export const RequestTable: React.FC<RequestTableProps> = ({
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="inline-flex items-center min-h-[40px] px-4 py-2 text-[13px] font-semibold text-[#262626] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl hover:bg-[#EDF5DE] hover:border-[#CFE4A8] whitespace-nowrap shrink-0 transition-colors"
+                className="inline-flex items-center min-h-[40px] px-4 py-2 text-[13px] font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-xl hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 whitespace-nowrap shrink-0 transition-colors"
               >
                 ล้างตัวกรองทั้งหมด
               </button>
@@ -315,7 +315,7 @@ export const RequestTable: React.FC<RequestTableProps> = ({
               <button
                 type="button"
                 onClick={onCreateNew}
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-[13px] font-semibold text-white bg-[#426B00] hover:bg-[#355600] rounded-xl whitespace-nowrap shrink-0 transition-colors shadow-xs"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-2 text-[13px] font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl whitespace-nowrap shrink-0 transition-colors shadow-xs"
               >
                 <PlusCircle className="w-4 h-4 shrink-0" />
                 <span>สร้างคำร้องแรกของคุณ</span>
@@ -326,7 +326,7 @@ export const RequestTable: React.FC<RequestTableProps> = ({
       ) : (
         <>
           {/* Mobile Tap-Friendly Card List (< md) */}
-          <div className="md:hidden divide-y divide-[#E7E9E1]">
+          <div className="md:hidden divide-y divide-slate-200">
             {requests.map((req) => {
               const { Icon, className } = getStatusVisual(req.status);
               const sla = evaluateRequestSla(req);
@@ -337,11 +337,11 @@ export const RequestTable: React.FC<RequestTableProps> = ({
                   type="button"
                   onClick={() => onSelect(req)}
                   className={`w-full text-left p-4 space-y-2 transition-colors ${
-                    isSelected ? 'bg-[#EDF5DE]' : 'bg-white active:bg-[#F5F6F0]'
+                    isSelected ? 'bg-indigo-50/70' : 'bg-white active:bg-slate-50'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 text-[13px]">
-                    <span className="font-mono tabular-nums font-semibold text-[#503D3D]">
+                    <span className="font-mono tabular-nums font-semibold text-slate-700">
                       {req.id}
                     </span>
                     <span className={`inline-flex items-center gap-1.5 font-semibold ${className}`}>
@@ -350,11 +350,11 @@ export const RequestTable: React.FC<RequestTableProps> = ({
                     </span>
                   </div>
 
-                  <div className="text-[14px] font-semibold text-[#262626] leading-snug">
+                  <div className="text-[14px] font-semibold text-slate-900 leading-snug">
                     {req.title}
                   </div>
 
-                  <div className="text-xs text-[#737373] flex flex-wrap items-center gap-1.5">
+                  <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5">
                     <span>{CATEGORY_SHORT_TH[req.category]}</span>
                     <span aria-hidden="true">·</span>
                     <span>{req.employeeName}</span>
@@ -366,16 +366,16 @@ export const RequestTable: React.FC<RequestTableProps> = ({
                     <span
                       className={`font-mono tabular-nums ${
                         sla.isBreached
-                          ? 'text-[#DC5555] font-semibold'
+                          ? 'text-red-600 font-semibold'
                           : sla.isAtRisk
-                            ? 'text-[#9A630E] font-semibold'
-                            : 'text-[#737373]'
+                            ? 'text-amber-700 font-semibold'
+                            : 'text-slate-500'
                       }`}
                     >
                       {sla.isBreached ? 'วิกฤต · ' : ''}
                       {PRIORITY_LABELS_TH[req.priority]} · {sla.status}
                     </span>
-                    <span className="inline-flex items-center gap-1 font-semibold text-[#426B00]">
+                    <span className="inline-flex items-center gap-1 font-semibold text-indigo-700">
                       <span>เปิดดู</span>
                       <ChevronRight className="w-3.5 h-3.5" />
                     </span>
@@ -389,7 +389,7 @@ export const RequestTable: React.FC<RequestTableProps> = ({
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#E7E9E1] bg-[#F5F6F0] text-xs font-semibold text-[#5C6258]">
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600">
                   <th className="py-3.5 px-4 whitespace-nowrap">รหัสคำร้อง</th>
                   <th className="py-3.5 px-4">หัวข้อคำร้องและผู้แจ้ง</th>
                   <th className="py-3.5 px-4 whitespace-nowrap">ความเร่งด่วน / SLA</th>
@@ -399,7 +399,7 @@ export const RequestTable: React.FC<RequestTableProps> = ({
                   <th className="py-3.5 px-4 whitespace-nowrap text-right">จัดการ</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E7E9E1] text-[14px]">
+              <tbody className="divide-y divide-slate-200 text-[14px]">
                 {requests.map((req) => {
                   const { Icon, className } = getStatusVisual(req.status);
                   const sla = evaluateRequestSla(req);
@@ -409,22 +409,22 @@ export const RequestTable: React.FC<RequestTableProps> = ({
                       key={req.id}
                       onClick={() => onSelect(req)}
                       className={`cursor-pointer transition-colors ${
-                        isSelected ? 'bg-[#EDF5DE]' : 'hover:bg-[#F5F6F0]'
+                        isSelected ? 'bg-indigo-50/70' : 'hover:bg-slate-50/90'
                       }`}
                     >
-                      <td className="py-4 px-4 font-mono tabular-nums text-[13px] font-semibold text-[#503D3D] whitespace-nowrap">
+                      <td className="py-4 px-4 font-mono tabular-nums text-[13px] font-semibold text-slate-700 whitespace-nowrap">
                         {req.id}
                       </td>
                       <td className="py-4 px-4 max-w-md">
-                        <div className="font-semibold text-[#262626] truncate">{req.title}</div>
-                        <div className="text-xs text-[#737373] mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <div className="font-semibold text-slate-900 truncate">{req.title}</div>
+                        <div className="text-xs text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
                           <span>{CATEGORY_SHORT_TH[req.category]}</span>
                           <span aria-hidden="true">·</span>
                           <span>{req.employeeName}</span>
                           <span aria-hidden="true">·</span>
                           <span>{req.employeeDepartment.replace(/\s*\(.*?\)\s*/g, '')}</span>
                           <span aria-hidden="true">·</span>
-                          <span className={req.aiReviewedByAdmin ? 'text-[#426B00] font-medium' : 'text-[#9A630E] font-medium'}>
+                          <span className={req.aiReviewedByAdmin ? 'text-indigo-700 font-medium' : 'text-amber-700 font-medium'}>
                             {req.aiReviewedByAdmin ? 'ยืนยันผล AI แล้ว' : 'ข้อเสนอ AI'}
                           </span>
                         </div>
@@ -433,10 +433,10 @@ export const RequestTable: React.FC<RequestTableProps> = ({
                         <div
                           className={`font-semibold ${
                             req.priority === 'High'
-                              ? 'text-[#DC5555]'
+                              ? 'text-red-600'
                               : req.priority === 'Medium'
-                                ? 'text-[#9A630E]'
-                                : 'text-[#737373]'
+                                ? 'text-amber-700'
+                                : 'text-slate-500'
                           }`}
                         >
                           {sla.isBreached ? 'วิกฤต · ' : ''}
@@ -445,10 +445,10 @@ export const RequestTable: React.FC<RequestTableProps> = ({
                         <div
                           className={`text-xs font-mono tabular-nums mt-0.5 ${
                             sla.isBreached
-                              ? 'text-[#DC5555] font-semibold'
+                              ? 'text-red-600 font-semibold'
                               : sla.isAtRisk
-                                ? 'text-[#9A630E] font-semibold'
-                                : 'text-[#737373]'
+                                ? 'text-amber-700 font-semibold'
+                                : 'text-slate-500'
                           }`}
                         >
                           {sla.status}
@@ -460,17 +460,17 @@ export const RequestTable: React.FC<RequestTableProps> = ({
                           <span>{req.status}</span>
                         </span>
                       </td>
-                      <td className="py-4 px-4 text-[#5C6258] whitespace-nowrap text-[13px]">
-                        <div className="text-[#262626] font-medium">
+                      <td className="py-4 px-4 text-slate-600 whitespace-nowrap text-[13px]">
+                        <div className="text-slate-900 font-medium">
                           {req.assignedStaff || 'ยังไม่ได้มอบหมาย'}
                         </div>
-                        <div className="text-xs text-[#737373] mt-0.5">
+                        <div className="text-xs text-slate-500 mt-0.5">
                           {req.assignedDepartment
                             ? req.assignedDepartment.replace(/\s*\(.*?\)\s*/g, '')
                             : 'รอระบุหน่วยงาน'}
                         </div>
                       </td>
-                      <td className="py-4 px-4 text-right font-mono tabular-nums text-xs text-[#737373] whitespace-nowrap">
+                      <td className="py-4 px-4 text-right font-mono tabular-nums text-xs text-slate-500 whitespace-nowrap">
                         {new Date(req.createdAt).toLocaleString('th-TH', {
                           dateStyle: 'short',
                           timeStyle: 'short',
@@ -484,9 +484,9 @@ export const RequestTable: React.FC<RequestTableProps> = ({
                           type="button"
                           onClick={() => onSelect(req)}
                           aria-label={`ดูรายละเอียดคำร้อง ${req.id}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-semibold text-[#262626] bg-white border border-[#E7E9E1] rounded-lg hover:bg-[#EDF5DE] hover:border-[#CFE4A8] hover:text-[#426B00] whitespace-nowrap shrink-0 transition-colors"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-semibold text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 whitespace-nowrap shrink-0 transition-colors"
                         >
-                          <Eye className="w-3.5 h-3.5 text-[#426B00] shrink-0" />
+                          <Eye className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                           <span>เปิดดู</span>
                         </button>
                       </td>
@@ -498,14 +498,14 @@ export const RequestTable: React.FC<RequestTableProps> = ({
           </div>
 
           {/* Server-side Pagination Bar */}
-          <div className="px-4 sm:px-5 py-3.5 border-t border-[#E7E9E1] bg-[#F5F6F0] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[13px] text-[#5C6258]">
+          <div className="px-4 sm:px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[13px] text-slate-600">
             <div className="font-mono tabular-nums text-xs">
               แสดง {startIndex}–{endIndex} จากทั้งหมด {total} รายการ
             </div>
 
             <div className="flex items-center justify-between sm:justify-end gap-3">
               <div className="flex items-center gap-2">
-                <label htmlFor="req-pagesize" className="text-xs text-[#737373]">
+                <label htmlFor="req-pagesize" className="text-xs text-slate-500">
                   ต่อหน้า:
                 </label>
                 <select
@@ -514,7 +514,7 @@ export const RequestTable: React.FC<RequestTableProps> = ({
                   onChange={(e) =>
                     onQueryChange({ pageSize: Number(e.target.value), page: 1 })
                   }
-                  className="min-h-[34px] px-2.5 py-1 text-xs bg-white border border-[#E7E9E1] rounded-lg text-[#262626] focus:outline-none focus:border-[#426B00]"
+                  className="min-h-[34px] px-2.5 py-1 text-xs bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-indigo-500"
                 >
                   <option value={8}>8</option>
                   <option value={10}>10</option>
@@ -529,12 +529,12 @@ export const RequestTable: React.FC<RequestTableProps> = ({
                   disabled={page <= 1}
                   onClick={() => onQueryChange({ page: Math.max(1, page - 1) })}
                   aria-label="หน้าก่อนหน้า"
-                  className="min-h-[36px] inline-flex items-center gap-1 px-3 py-1 bg-white border border-[#E7E9E1] rounded-lg text-xs font-medium text-[#262626] disabled:opacity-40 hover:bg-[#EDF5DE] hover:border-[#CFE4A8] transition-colors"
+                  className="min-h-[36px] inline-flex items-center gap-1 px-3 py-1 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 disabled:opacity-40 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 transition-colors"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   <span>ก่อนหน้า</span>
                 </button>
-                <span className="font-mono tabular-nums px-2 text-xs text-[#262626] font-semibold">
+                <span className="font-mono tabular-nums px-2 text-xs text-slate-900 font-semibold">
                   {page} / {totalPages}
                 </span>
                 <button
@@ -542,7 +542,7 @@ export const RequestTable: React.FC<RequestTableProps> = ({
                   disabled={page >= totalPages}
                   onClick={() => onQueryChange({ page: Math.min(totalPages, page + 1) })}
                   aria-label="หน้าถัดไป"
-                  className="min-h-[36px] inline-flex items-center gap-1 px-3 py-1 bg-white border border-[#E7E9E1] rounded-lg text-xs font-medium text-[#262626] disabled:opacity-40 hover:bg-[#EDF5DE] hover:border-[#CFE4A8] transition-colors"
+                  className="min-h-[36px] inline-flex items-center gap-1 px-3 py-1 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-700 disabled:opacity-40 hover:bg-indigo-50 hover:border-indigo-200 hover:text-indigo-700 transition-colors"
                 >
                   <span>ถัดไป</span>
                   <ChevronRight className="w-3.5 h-3.5" />

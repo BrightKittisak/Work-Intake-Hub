@@ -399,6 +399,76 @@ test('Security integration suite: Auth, RBAC, IDOR, CSRF, NoSQL, Uploads, AI & P
     assert.equal(logoutRes.res.status, 200);
     const afterLogout = await reqJson(srv.baseUrl, emp1Jar, 'GET', '/api/requests');
     assert.equal(afterLogout.res.status, 401);
+
+    // 21. Admin password reset revokes active user sessions, invalidates old password, and enforces RBAC
+    const emp1ReLoginJar = new CookieJar();
+    const reLoginOk = await reqJson(srv.baseUrl, emp1ReLoginJar, 'POST', '/api/auth/login', {
+      email: 'onnanong.emp@company.local',
+      password: 'Emp#StrongPass2026',
+    });
+    assert.equal(reLoginOk.res.status, 200);
+
+    // Non-admin cannot reset password
+    const staffResetDenied = await reqJson(
+      srv.baseUrl,
+      staffJar,
+      'POST',
+      `/api/admin/users/${reLoginOk.json.user.id}/reset-password`,
+      { newPassword: 'Emp#TempReset2026' },
+    );
+    assert.equal(staffResetDenied.res.status, 403);
+
+    // Admin resets employee password
+    const adminResetOk = await reqJson(
+      srv.baseUrl,
+      adminJar,
+      'POST',
+      `/api/admin/users/${reLoginOk.json.user.id}/reset-password`,
+      { newPassword: 'Emp#TempReset2026' },
+    );
+    assert.equal(adminResetOk.res.status, 200);
+
+    // Existing employee session is immediately revoked
+    const emp1Revoked = await reqJson(srv.baseUrl, emp1ReLoginJar, 'GET', '/api/requests');
+    assert.equal(emp1Revoked.res.status, 401);
+
+    // Old password rejected; new temporary password succeeds
+    const emp1OldPw = await reqJson(srv.baseUrl, null, 'POST', '/api/auth/login', {
+      email: 'onnanong.emp@company.local',
+      password: 'Emp#StrongPass2026',
+    });
+    assert.equal(emp1OldPw.res.status, 401);
+
+    const emp1NewPw = await reqJson(srv.baseUrl, emp1ReLoginJar, 'POST', '/api/auth/login', {
+      email: 'onnanong.emp@company.local',
+      password: 'Emp#TempReset2026',
+    });
+    assert.equal(emp1NewPw.res.status, 200);
+
+    // 22. PDPA retention run endpoint is Admin-only and logs enforcement without secrets
+    const staffRetentionDenied = await reqJson(
+      srv.baseUrl,
+      staffJar,
+      'POST',
+      '/api/admin/pdpa/retention-run',
+    );
+    assert.equal(staffRetentionDenied.res.status, 403);
+
+    const adminRetentionOk = await reqJson(
+      srv.baseUrl,
+      adminJar,
+      'POST',
+      '/api/admin/pdpa/retention-run',
+    );
+    assert.equal(adminRetentionOk.res.status, 200);
+    assert.equal(adminRetentionOk.json.ok, true);
+    assert.equal(typeof adminRetentionOk.json.anonymizedRequests, 'number');
+
+    const latestAudits = await reqJson(srv.baseUrl, adminJar, 'GET', '/api/admin/audit-logs');
+    const latestAuditsSerialized = JSON.stringify(latestAudits.json.auditLogs);
+    assert.ok(latestAuditsSerialized.includes('USER_PASSWORD_RESET_BY_ADMIN'));
+    assert.ok(latestAuditsSerialized.includes('PDPA_RETENTION_ENFORCED'));
+    assert.equal(latestAuditsSerialized.includes('Emp#TempReset2026'), false);
   } finally {
     await srv.close();
   }

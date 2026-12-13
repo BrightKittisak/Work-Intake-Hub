@@ -213,7 +213,13 @@ test('End-to-end business workflows 1-11 execute cleanly across Employee, Admin,
       password: 'Staff#StrongPass2026',
     });
 
-    // Seeded attachments download cleanly (no 404 on REQ-2026-001)
+    // Seeded attachments download cleanly even if local disk cache file is absent (MongoDB/base64 fallback)
+    const req001 = store.requests.find((r) => r.id === 'REQ-2026-001');
+    const seededAttInfo = req001?.attachment ? store.attachments.get(req001.attachment.id) : undefined;
+    assert.ok(seededAttInfo);
+    if (fs.existsSync(seededAttInfo.storagePath)) {
+      fs.unlinkSync(seededAttInfo.storagePath);
+    }
     const seededAtt = await fetch(`${baseUrl}/api/requests/REQ-2026-001/attachment`, {
       headers: { Cookie: empJar.header() },
     });
@@ -232,9 +238,17 @@ test('End-to-end business workflows 1-11 execute cleanly across Employee, Admin,
     assert.equal(createRes.status, 201);
     const created = await createRes.json();
     const reqId: string = created.request.id;
+    assert.ok(reqId.startsWith(`REQ-${new Date().getFullYear()}-`));
     assert.equal(created.request.category, 'IT Support');
     assert.equal(created.request.priority, 'High');
     assert.equal(created.request.status, 'รอตรวจสอบ');
+
+    // Only Admin can trigger AI re-analysis; Employee/Staff must receive 403
+    const empReanalyze = await reqJson(baseUrl, empJar, 'POST', `/api/requests/${reqId}/reanalyze`);
+    assert.equal(empReanalyze.res.status, 403);
+    const adminReanalyze = await reqJson(baseUrl, adminJar, 'POST', `/api/requests/${reqId}/reanalyze`);
+    assert.equal(adminReanalyze.res.status, 200);
+    assert.equal(adminReanalyze.json.request.aiReviewedByAdmin, false);
 
     // Workflow 3 & 4: Admin reviews AI recommendation & assigns staff while status defaults to รอตรวจสอบ
     // Verifies the fix so status auto-advances to กำลังดำเนินการ instead of staying stuck!

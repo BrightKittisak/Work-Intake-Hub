@@ -100,6 +100,12 @@ export const adminUpdateUserStatusSchema = z
   })
   .strict();
 
+export const adminResetPasswordSchema = z
+  .object({
+    newPassword: strongPasswordSchema,
+  })
+  .strict();
+
 export const createRequestSchema = z
   .object({
     title: z

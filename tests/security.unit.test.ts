@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { isBlockedIpAddress, validateWebhookTarget } from '../server/notifier';
 import {
   containsUnsafeObjectKeys,
   detectPromptInjection,
@@ -10,6 +13,7 @@ import {
   validatePasswordStrength,
   validateUploadFile,
 } from '../server/security';
+import { AppStore } from '../server/store';
 import { computeSlaSummary, evaluateRequestSla } from '../src/lib/sla';
 import type { EmployeeRequest } from '../src/types/request';
 
@@ -145,4 +149,117 @@ test('SLA evaluator tracks on-track, at-risk, breached, and closed SLA complianc
   assert.equal(summary.breachedCount, 1);
   assert.equal(summary.closedOnTimeCount, 1);
   assert.equal(summary.slaComplianceRate, 100);
+});
+
+test('validateWebhookTarget enforces HTTPS and blocks SSRF loopback, private, and metadata targets', async () => {
+  const publicLookup = async () => [{ address: '93.184.216.34' }];
+
+  assert.equal((await validateWebhookTarget('http://hooks.example.com/alert', publicLookup)).valid, false);
+  assert.equal((await validateWebhookTarget('https://user:pass@hooks.example.com/alert', publicLookup)).valid, false);
+  assert.equal((await validateWebhookTarget('https://localhost/alert', publicLookup)).valid, false);
+  assert.equal((await validateWebhookTarget('https://internal.local/alert', publicLookup)).valid, false);
+  assert.equal((await validateWebhookTarget('https://169.254.169.254/latest/meta-data')).valid, false);
+  assert.equal((await validateWebhookTarget('https://127.0.0.1/hook')).valid, false);
+  assert.equal((await validateWebhookTarget('https://10.0.0.5/hook')).valid, false);
+  assert.equal(isBlockedIpAddress('::ffff:127.0.0.1'), true);
+  assert.equal(isBlockedIpAddress('fe80::1'), true);
+
+  // DNS rebinding / hostname resolving to private IP must be blocked
+  const privateDnsLookup = async () => [{ address: '169.254.169.254' }];
+  assert.equal((await validateWebhookTarget('https://rebind.example.com/hook', privateDnsLookup)).valid, false);
+
+  // Valid HTTPS public endpoint succeeds
+  const ok = await validateWebhookTarget('https://hooks.example.com/services/ops', publicLookup);
+  assert.equal(ok.valid, true);
+});
+
+test('AppStore.enforcePdpaRetention anonymizes closed requests >24m and prunes audit logs >60m', async () => {
+  const tmpUploads = fs.mkdtempSync(path.join(os.tmpdir(), 'erm-ret-'));
+  const store = new AppStore(tmpUploads);
+  try {
+    const nowMs = Date.UTC(2026, 11, 15, 0, 0, 0);
+    const oldClosedIso = new Date(Date.UTC(2024, 5, 1, 0, 0, 0)).toISOString(); // > 24 months before Dec 2026
+    const recentClosedIso = new Date(Date.UTC(2026, 10, 1, 0, 0, 0)).toISOString(); // < 24 months
+    const oldAuditIso = new Date(Date.UTC(2020, 0, 1, 0, 0, 0)).toISOString(); // > 60 months
+
+    const oldClosedReq: EmployeeRequest = {
+      ...store.requests[0],
+      id: 'REQ-OLD-CLOSED',
+      title: 'ขอเบิกค่ารักษาพยาบาล สมชาย',
+      description: 'รายละเอียดส่วนตัวของพนักงาน',
+      employeeId: 'usr-emp-1',
+      employeeName: 'สมชาย ใจดี',
+      status: 'เสร็จสิ้น',
+      resolvedAt: oldClosedIso,
+      updatedAt: oldClosedIso,
+      createdAt: oldClosedIso,
+      attachment: null,
+      comments: [
+        {
+          id: 'cmt-old-1',
+          author: 'สมชาย ใจดี',
+          authorId: 'usr-emp-1',
+          role: 'EMPLOYEE',
+          content: 'ส่งเอกสารเพิ่มเติมครับ',
+          createdAt: oldClosedIso,
+        },
+      ],
+    };
+
+    const oldOpenReq: EmployeeRequest = {
+      ...store.requests[0],
+      id: 'REQ-OLD-OPEN',
+      title: 'คำขอที่ยังเปิดอยู่เกิน 24 เดือน',
+      status: 'กำลังดำเนินการ',
+      resolvedAt: undefined,
+      updatedAt: oldClosedIso,
+      createdAt: oldClosedIso,
+      attachment: null,
+    };
+
+    const recentClosedReq: EmployeeRequest = {
+      ...store.requests[0],
+      id: 'REQ-RECENT-CLOSED',
+      title: 'คำขอปิดงานไม่นาน',
+      employeeName: 'อรอนงค์ สุขเจริญ',
+      status: 'เสร็จสิ้น',
+      resolvedAt: recentClosedIso,
+      updatedAt: recentClosedIso,
+      createdAt: recentClosedIso,
+      attachment: null,
+    };
+
+    store.requests.unshift(oldClosedReq, oldOpenReq, recentClosedReq);
+    store.auditLogs.push({
+      id: 'aud-very-old',
+      userId: 'usr-1',
+      actorName: 'Old Actor',
+      actorRole: 'ADMIN',
+      action: 'OLD_EVENT',
+      resourceType: 'AUTH',
+      resourceId: 'usr-1',
+      timestamp: oldAuditIso,
+      previousValue: null,
+      newValue: null,
+      result: 'SUCCESS',
+    });
+
+    const outcome = await store.enforcePdpaRetention(nowMs);
+    assert.ok(outcome.anonymizedRequests >= 1);
+    assert.equal(outcome.prunedAuditLogs, 1);
+
+    const anonymized = store.requests.find((r) => r.id === 'REQ-OLD-CLOSED')!;
+    assert.equal(anonymized.employeeId, 'anonymized-retention');
+    assert.equal(anonymized.title.includes('สมชาย'), false);
+    assert.equal(anonymized.comments.length, 0);
+    assert.equal(anonymized.category, oldClosedReq.category);
+    assert.ok(anonymized.pdpaAnonymizedAt);
+
+    // Open and recent requests must remain intact
+    assert.equal(store.requests.find((r) => r.id === 'REQ-OLD-OPEN')?.title, 'คำขอที่ยังเปิดอยู่เกิน 24 เดือน');
+    assert.equal(store.requests.find((r) => r.id === 'REQ-RECENT-CLOSED')?.employeeName, 'อรอนงค์ สุขเจริญ');
+    assert.equal(store.auditLogs.some((l) => l.id === 'aud-very-old'), false);
+  } finally {
+    fs.rmSync(tmpUploads, { recursive: true, force: true });
+  }
 });

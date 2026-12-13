@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Download, FileCheck2, ShieldCheck } from 'lucide-react';
+import { Clock, Download, FileCheck2, ShieldCheck } from 'lucide-react';
 import { api } from '../api/client';
 import type { AuthUser, PdpaDataRequest } from '../types/request';
 
@@ -102,12 +102,27 @@ export const PdpaPrivacyCenter: React.FC<PdpaPrivacyCenterProps> = ({ currentUse
     }
   };
 
+  const handleRunRetention = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const res = await api.runPdpaRetention();
+      setNotice(
+        `ตรวจสอบข้อมูลครบกำหนด PDPA เรียบร้อย: ทำให้ข้อมูลไม่ระบุตัวตน ${res.anonymizedRequests} คำขอ, ล้างไฟล์แนบ ${res.clearedAttachments} ไฟล์, ลบ Audit Log เกิน 60 เดือน ${res.prunedAuditLogs} รายการ`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ไม่สามารถตรวจสอบรอบการจัดเก็บข้อมูล PDPA ได้');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-lg font-semibold text-[#262626]">ศูนย์คุ้มครองข้อมูลส่วนบุคคล (PDPA Privacy Center)</h2>
-          <p className="text-[13px] text-[#737373] mt-0.5">
+          <h2 className="text-lg font-semibold text-slate-900">ศูนย์คุ้มครองข้อมูลส่วนบุคคล (PDPA Privacy Center)</h2>
+          <p className="text-[13px] text-slate-500 mt-0.5">
             ตรวจสอบประกาศความเป็นส่วนตัว วัตถุประสงค์การประมวลผล AI นโยบายจัดเก็บ และใช้สิทธิเจ้าของข้อมูล
           </p>
         </div>
@@ -115,7 +130,7 @@ export const PdpaPrivacyCenter: React.FC<PdpaPrivacyCenterProps> = ({ currentUse
           type="button"
           disabled={busy}
           onClick={handleExportMyData}
-          className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold text-white bg-[#426B00] hover:bg-[#355600] rounded-xl whitespace-nowrap shrink-0 transition-colors shadow-xs"
+          className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl whitespace-nowrap shrink-0 transition-colors shadow-xs"
         >
           <Download className="w-4 h-4" />
           <span>ดาวน์โหลดข้อมูลของฉัน (JSON)</span>
@@ -123,25 +138,25 @@ export const PdpaPrivacyCenter: React.FC<PdpaPrivacyCenterProps> = ({ currentUse
       </div>
 
       {error && (
-        <div role="alert" className="bg-[#FDF1F1] border border-[#F3C5C5] text-[#B33A3A] text-[13px] px-4 py-3 rounded-xl">
+        <div role="alert" className="bg-red-50 border border-red-200 text-red-700 text-[13px] px-4 py-3 rounded-xl">
           {error}
         </div>
       )}
       {notice && (
-        <div className="bg-[#EDF5DE] border border-[#CFE4A8] text-[#426B00] text-[13px] px-4 py-3 rounded-xl">
+        <div className="bg-indigo-50 border border-indigo-200 text-indigo-700 text-[13px] px-4 py-3 rounded-xl">
           {notice}
         </div>
       )}
 
       {policy && (
-        <div className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] p-5 sm:p-6 space-y-4 text-[13px]">
-          <div className="flex items-center gap-2 font-semibold text-[#262626]">
-            <ShieldCheck className="w-4 h-4 text-[#426B00]" />
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 sm:p-6 space-y-4 text-[13px]">
+          <div className="flex items-center gap-2 font-semibold text-slate-900">
+            <ShieldCheck className="w-4 h-4 text-indigo-600" />
             <span>{policy.controllerName}</span>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-[#5C6258]">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-slate-600">
             <div className="space-y-1.5">
-              <div className="font-semibold text-[#262626]">ข้อมูลที่จัดเก็บ (Data Minimization)</div>
+              <div className="font-semibold text-slate-900">ข้อมูลที่จัดเก็บ (Data Minimization)</div>
               <ul className="list-disc pl-4 space-y-1 leading-relaxed">
                 {policy.dataCollected.map((item) => (
                   <li key={item}>{item}</li>
@@ -149,15 +164,15 @@ export const PdpaPrivacyCenter: React.FC<PdpaPrivacyCenterProps> = ({ currentUse
               </ul>
             </div>
             <div className="space-y-1.5">
-              <div className="font-semibold text-[#262626]">วัตถุประสงค์การประมวลผล AI</div>
+              <div className="font-semibold text-slate-900">วัตถุประสงค์การประมวลผล AI</div>
               <p className="leading-relaxed">{policy.aiProcessingPurpose}</p>
             </div>
             <div className="space-y-1.5">
-              <div className="font-semibold text-[#262626]">นโยบายระยะเวลาจัดเก็บข้อมูล</div>
+              <div className="font-semibold text-slate-900">นโยบายระยะเวลาจัดเก็บข้อมูล</div>
               <p className="leading-relaxed">{policy.retentionPolicy}</p>
             </div>
             <div className="space-y-1.5">
-              <div className="font-semibold text-[#262626]">สิทธิของเจ้าของข้อมูล</div>
+              <div className="font-semibold text-slate-900">สิทธิของเจ้าของข้อมูล</div>
               <ul className="list-disc pl-4 space-y-1 leading-relaxed">
                 {policy.rights.map((r) => (
                   <li key={r}>{r}</li>
@@ -169,25 +184,25 @@ export const PdpaPrivacyCenter: React.FC<PdpaPrivacyCenterProps> = ({ currentUse
       )}
 
       {/* Submit PDPA Request */}
-      <section className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] p-5 sm:p-6 space-y-4">
-        <h3 className="text-[15px] font-semibold text-[#262626]">ยื่นคำขอใช้สิทธิเจ้าของข้อมูล (Access / Erasure)</h3>
+      <section className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 sm:p-6 space-y-4">
+        <h3 className="text-[15px] font-semibold text-slate-900">ยื่นคำขอใช้สิทธิเจ้าของข้อมูล (Access / Erasure)</h3>
         <form onSubmit={handleSubmitPdpaRequest} className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
           <div>
-            <label htmlFor="pdpa-type" className="block text-xs font-semibold text-[#5C6258] mb-1.5">
+            <label htmlFor="pdpa-type" className="block text-xs font-semibold text-slate-600 mb-1.5">
               ประเภทคำขอ
             </label>
             <select
               id="pdpa-type"
               value={reqType}
               onChange={(e) => setReqType(e.target.value as 'ACCESS_EXPORT' | 'ERASURE')}
-              className="w-full min-h-[42px] px-3.5 py-2 text-[13px] bg-[#F5F6F0] focus:bg-white border border-[#E7E9E1] rounded-xl text-[#262626] focus:outline-none focus:border-[#426B00]"
+              className="w-full min-h-[42px] px-3.5 py-2 text-[13px] bg-slate-50 focus:bg-white border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-colors"
             >
               <option value="ACCESS_EXPORT">ขอสำเนาข้อมูลส่วนบุคคล (Access Export)</option>
               <option value="ERASURE">ขอลบ/ทำให้ข้อมูลไม่ระบุตัวตน (Erasure)</option>
             </select>
           </div>
           <div className="md:col-span-2">
-            <label htmlFor="pdpa-reason" className="block text-xs font-semibold text-[#5C6258] mb-1.5">
+            <label htmlFor="pdpa-reason" className="block text-xs font-semibold text-slate-600 mb-1.5">
               เหตุผลประกอบคำขอ
             </label>
             <input
@@ -198,57 +213,73 @@ export const PdpaPrivacyCenter: React.FC<PdpaPrivacyCenterProps> = ({ currentUse
               placeholder="ระบุเหตุผลที่ต้องการขอเข้าถึงหรือขอลบข้อมูล..."
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              className="w-full min-h-[42px] px-3.5 py-2 text-[13px] bg-[#F5F6F0] focus:bg-white border border-[#E7E9E1] rounded-xl text-[#262626] placeholder:text-[#737373] focus:outline-none focus:border-[#426B00]"
+              className="w-full min-h-[42px] px-3.5 py-2 text-[13px] bg-slate-50 focus:bg-white border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 transition-colors"
             />
           </div>
           <button
             type="submit"
             disabled={busy}
-            className="min-h-[42px] px-4 py-2 text-[13px] font-semibold text-white bg-[#503D3D] hover:bg-[#3B2C2C] rounded-xl transition-colors"
+            className="min-h-[42px] px-4 py-2 text-[13px] font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-colors"
           >
             ส่งคำขอ PDPA
           </button>
         </form>
 
-        <div className="divide-y divide-[#E7E9E1] border-t border-[#E7E9E1]">
+        <div className="divide-y divide-slate-200 border-t border-slate-200">
           {myPdpaRequests.length === 0 ? (
-            <p className="pt-3 text-[13px] text-[#737373]">ยังไม่มีประวัติคำขอ PDPA ของคุณ</p>
+            <p className="pt-3 text-[13px] text-slate-500">ยังไม่มีประวัติคำขอ PDPA ของคุณ</p>
           ) : (
             myPdpaRequests.map((item) => (
               <div key={item.id} className="py-3 flex items-center justify-between gap-3 text-[13px]">
                 <div>
-                  <span className="font-mono font-semibold text-[#503D3D]">{item.type}</span>
-                  <span className="mx-2 text-[#737373]">·</span>
-                  <span className="text-[#5C6258]">{item.reason}</span>
+                  <span className="font-mono font-semibold text-slate-700">{item.type}</span>
+                  <span className="mx-2 text-slate-400">·</span>
+                  <span className="text-slate-600">{item.reason}</span>
                 </div>
-                <span className="font-mono font-semibold text-xs text-[#426B00] shrink-0">{item.status}</span>
+                <span className="font-mono font-semibold text-xs text-indigo-600 shrink-0 tabular-nums">{item.status}</span>
               </div>
             ))
           )}
         </div>
       </section>
 
-      {/* Admin PDPA Processing Queue */}
+      {/* Admin PDPA Processing Queue & Retention Enforcement */}
       {currentUser.role === 'ADMIN' && (
-        <section className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] p-5 sm:p-6 space-y-4">
-          <h3 className="text-[15px] font-semibold text-[#262626] flex items-center gap-2">
-            <FileCheck2 className="w-4 h-4 text-[#426B00]" />
-            <span>คิวตรวจสอบคำขอ PDPA ของพนักงานทั้งหมด (ADMIN)</span>
-          </h3>
+        <section className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2">
+                <FileCheck2 className="w-4 h-4 text-indigo-600" />
+                <span>คิวตรวจสอบคำขอ PDPA ของพนักงานทั้งหมด (ADMIN)</span>
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                ระบบล้างข้อมูลส่วนบุคคลของคำขอที่ปิดแล้วเกิน 24 เดือน และบันทึก Audit Log เกิน 60 เดือนโดยอัตโนมัติทุก 6 ชั่วโมง
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleRunRetention}
+              className="min-h-[38px] inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl whitespace-nowrap transition-colors"
+            >
+              <Clock className="w-3.5 h-3.5 text-indigo-600" />
+              <span>ตรวจสอบข้อมูลครบกำหนด PDPA ทันที</span>
+            </button>
+          </div>
           {adminPdpaRequests.length === 0 ? (
-            <p className="text-[13px] text-[#737373]">ยังไม่มีคำขอ PDPA ที่รอดำเนินการ</p>
+            <p className="text-[13px] text-slate-500">ยังไม่มีคำขอ PDPA ที่รอดำเนินการ</p>
           ) : (
-            <div className="divide-y divide-[#E7E9E1]">
+            <div className="divide-y divide-slate-200">
               {adminPdpaRequests.map((item) => (
                 <div
                   key={item.id}
                   className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[13px]"
                 >
                   <div>
-                    <div className="font-semibold text-[#262626]">
-                      {item.userDisplayName} · <span className="font-mono text-xs text-[#503D3D]">{item.type}</span>
+                    <div className="font-semibold text-slate-900">
+                      {item.userDisplayName} · <span className="font-mono text-xs text-slate-700">{item.type}</span>
                     </div>
-                    <div className="text-[#5C6258] mt-0.5">{item.reason}</div>
+                    <div className="text-slate-600 mt-0.5">{item.reason}</div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     {item.status === 'PENDING' ? (
@@ -257,7 +288,7 @@ export const PdpaPrivacyCenter: React.FC<PdpaPrivacyCenterProps> = ({ currentUse
                           type="button"
                           disabled={busy}
                           onClick={() => handleProcessPdpa(item.id, 'COMPLETE')}
-                          className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-[#426B00] hover:bg-[#355600] rounded-xl transition-colors"
+                          className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors"
                         >
                           อนุมัติและดำเนินการ
                         </button>
@@ -265,13 +296,13 @@ export const PdpaPrivacyCenter: React.FC<PdpaPrivacyCenterProps> = ({ currentUse
                           type="button"
                           disabled={busy}
                           onClick={() => handleProcessPdpa(item.id, 'REJECT')}
-                          className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-[#B33A3A] border border-[#F3C5C5] hover:bg-[#FDF1F1] rounded-xl transition-colors"
+                          className="min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-red-700 border border-red-200 hover:bg-red-50 rounded-xl transition-colors"
                         >
                           ปฏิเสธ
                         </button>
                       </>
                     ) : (
-                      <span className="font-mono font-semibold text-xs text-[#737373]">{item.status}</span>
+                      <span className="font-mono font-semibold text-xs text-slate-500 tabular-nums">{item.status}</span>
                     )}
                   </div>
                 </div>

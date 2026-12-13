@@ -123,17 +123,17 @@ export const PortfolioAboutView: React.FC<PortfolioAboutViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Editorial Hero Banner */}
-      <section className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] overflow-hidden">
+      <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
         <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch">
           <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-6">
             <div className="space-y-2.5">
-              <div className="text-[13px] font-medium text-[#426B00]">
-                FlowDesk Operations Architecture · Workflow & Process Design
+              <div className="text-[13px] font-medium text-indigo-600">
+                Work Intake Hub Operations Architecture · Workflow & Process Design
               </div>
-              <h1 className="text-[26px] sm:text-[28px] font-semibold text-[#262626] leading-[1.25] tracking-tight">
+              <h1 className="text-[26px] sm:text-[28px] font-semibold text-slate-900 leading-[1.25] tracking-tight">
                 เวิร์กโฟลว์การบริหารจัดการคำร้องอัจฉริยะ
               </h1>
-              <p className="text-[14px] text-[#5C6258] leading-relaxed max-w-2xl">
+              <p className="text-[14px] text-slate-600 leading-relaxed max-w-2xl">
                 ออกแบบกระบวนการรับเรื่อง คัดกรอง และส่งต่อคำร้องภายในองค์กรแบบครบวงจร 8 ขั้นตอน
                 ผสาน AI ช่วยวิเคราะห์ควบคู่กับการกำกับดูแลโดยมนุษย์ (Human-in-the-Loop)
                 และมาตรการคุ้มครองข้อมูลส่วนบุคคลตาม PDPA
@@ -144,7 +144,7 @@ export const PortfolioAboutView: React.FC<PortfolioAboutViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateTab('requests')}
-                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold text-white bg-[#426B00] hover:bg-[#355600] rounded-xl transition-colors whitespace-nowrap shrink-0 shadow-xs"
+                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors whitespace-nowrap shrink-0 shadow-xs"
               >
                 <span>เปิดคิวคำร้องทั้งหมด</span>
                 <ArrowRight className="w-4 h-4" />
@@ -152,14 +152,14 @@ export const PortfolioAboutView: React.FC<PortfolioAboutViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigateTab('sops')}
-                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold text-[#262626] bg-[#F5F6F0] hover:bg-[#EDF5DE] border border-[#E7E9E1] hover:border-[#CFE4A8] hover:text-[#426B00] rounded-xl transition-colors whitespace-nowrap shrink-0"
+                className="min-h-[42px] inline-flex items-center gap-2 px-4 py-2 text-[13px] font-semibold text-slate-700 bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 hover:text-indigo-700 rounded-xl transition-colors whitespace-nowrap shrink-0"
               >
                 <span>เปิดฐานความรู้ SOP</span>
               </button>
             </div>
           </div>
 
-          <div className="lg:col-span-5 relative aspect-[16/9] lg:aspect-auto min-h-[220px] bg-[#503D3D] overflow-hidden">
+          <div className="lg:col-span-5 relative aspect-[16/9] lg:aspect-auto min-h-[220px] bg-slate-900 overflow-hidden">
             {!heroImageError && (
               <img
                 src="/src/assets/images/about_collaboration_scene_1797130951864.jpg"
@@ -169,8 +169,8 @@ export const PortfolioAboutView: React.FC<PortfolioAboutViewProps> = ({
                 className="w-full h-full object-cover"
               />
             )}
-            <div className="absolute inset-0 bg-gradient-to-t from-[#262626]/90 via-[#262626]/35 to-transparent flex flex-col justify-end p-5 text-white">
-              <div className="text-[11px] font-mono uppercase tracking-wider text-[#CFE4A8]">
+            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-900/35 to-transparent flex flex-col justify-end p-5 text-white">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-indigo-200">
                 Human-in-the-Loop Process Design
               </div>
               <div className="text-[14px] font-semibold mt-0.5 leading-snug">
@@ -182,69 +182,69 @@ export const PortfolioAboutView: React.FC<PortfolioAboutViewProps> = ({
       </section>
 
       {/* 8-Step Workflow Automation */}
-      <section className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] overflow-hidden">
-        <div className="p-5 sm:p-6 border-b border-[#E7E9E1] flex items-center gap-2.5">
-          <Workflow className="w-4 h-4 text-[#76B900] shrink-0" />
-          <h2 className="text-base sm:text-[18px] font-semibold text-[#262626]">
+      <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+        <div className="p-5 sm:p-6 border-b border-slate-200 flex items-center gap-2.5">
+          <Workflow className="w-4 h-4 text-indigo-600 shrink-0" />
+          <h2 className="text-base sm:text-[18px] font-semibold text-slate-900">
             ขั้นตอนการทำงานอัตโนมัติ 8 ขั้นตอน (End-to-End Workflow)
           </h2>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 divide-y md:divide-x divide-[#E7E9E1]">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 divide-y md:divide-x divide-slate-200">
           {WORKFLOW_STEPS.map((step, index) => (
-            <div key={step.title} className="p-5 space-y-1.5 hover:bg-[#F5F6F0] transition-colors">
+            <div key={step.title} className="p-5 space-y-1.5 hover:bg-slate-50 transition-colors">
               <div className="flex items-center justify-between gap-2 text-xs font-mono font-semibold">
-                <span className="text-[#426B00] tabular-nums">
+                <span className="text-indigo-700 tabular-nums">
                   {String(index + 1).padStart(2, '0')}
                 </span>
-                <span className="text-[#503D3D]">{step.role}</span>
+                <span className="text-slate-700">{step.role}</span>
               </div>
-              <div className="text-[14px] font-semibold text-[#262626]">{step.title}</div>
-              <p className="text-[13px] text-[#5C6258] leading-relaxed">{step.detail}</p>
+              <div className="text-[14px] font-semibold text-slate-900">{step.title}</div>
+              <p className="text-[13px] text-slate-600 leading-relaxed">{step.detail}</p>
             </div>
           ))}
         </div>
       </section>
 
       {/* SLA Targets */}
-      <section className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] overflow-hidden">
-        <div className="p-5 sm:p-6 border-b border-[#E7E9E1] flex items-center gap-2.5">
-          <Clock className="w-4 h-4 text-[#76B900] shrink-0" />
-          <h2 className="text-base sm:text-[18px] font-semibold text-[#262626]">
+      <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+        <div className="p-5 sm:p-6 border-b border-slate-200 flex items-center gap-2.5">
+          <Clock className="w-4 h-4 text-indigo-600 shrink-0" />
+          <h2 className="text-base sm:text-[18px] font-semibold text-slate-900">
             มาตรฐานเวลาให้บริการ (SLA Targets)
           </h2>
         </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[#E7E9E1] text-[13px]">
+        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-slate-200 text-[13px]">
           {SLA_TARGETS.map((item) => (
             <div key={item.level} className="p-5 space-y-1.5">
-              <div className="font-semibold text-[#262626] text-[14px]">{item.level}</div>
-              <div className="text-lg font-semibold font-mono text-[#426B00]">{item.hours}</div>
-              <p className="text-[#5C6258] leading-relaxed">{item.scope}</p>
+              <div className="font-semibold text-slate-900 text-[14px]">{item.level}</div>
+              <div className="text-lg font-semibold font-mono text-indigo-600 tabular-nums">{item.hours}</div>
+              <p className="text-slate-600 leading-relaxed">{item.scope}</p>
             </div>
           ))}
         </div>
       </section>
 
       {/* Before vs After Comparison */}
-      <section className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] p-5 sm:p-6 space-y-4">
+      <section className="bg-white border border-slate-200 rounded-2xl shadow-xs p-5 sm:p-6 space-y-4">
         <div className="flex items-center gap-2.5">
-          <Bot className="w-4 h-4 text-[#76B900] shrink-0" />
-          <h2 className="text-base sm:text-[18px] font-semibold text-[#262626]">
+          <Bot className="w-4 h-4 text-indigo-600 shrink-0" />
+          <h2 className="text-base sm:text-[18px] font-semibold text-slate-900">
             เปรียบเทียบกระบวนการทำงาน: ก่อนปรับปรุง vs หลังใช้ระบบ (Before & After)
           </h2>
         </div>
-        <div className="border border-[#E7E9E1] rounded-xl overflow-hidden divide-y divide-[#E7E9E1]">
+        <div className="border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-200">
           {BEFORE_AFTER_ITEMS.map((item) => (
             <div key={item.aspect} className="grid grid-cols-1 lg:grid-cols-12 text-[13px]">
-              <div className="lg:col-span-3 p-4 bg-[#F5F6F0] font-semibold text-[#262626] border-b lg:border-b-0 lg:border-r border-[#E7E9E1]">
+              <div className="lg:col-span-3 p-4 bg-slate-50 font-semibold text-slate-900 border-b lg:border-b-0 lg:border-r border-slate-200">
                 {item.aspect}
               </div>
-              <div className="lg:col-span-4 p-4 space-y-1 border-b lg:border-b-0 lg:border-r border-[#E7E9E1]">
-                <div className="text-xs font-semibold text-[#737373]">ก่อนปรับปรุง (Manual)</div>
-                <p className="text-[#5C6258] leading-relaxed">{item.before}</p>
+              <div className="lg:col-span-4 p-4 space-y-1 border-b lg:border-b-0 lg:border-r border-slate-200">
+                <div className="text-xs font-semibold text-slate-500">ก่อนปรับปรุง (Manual)</div>
+                <p className="text-slate-600 leading-relaxed">{item.before}</p>
               </div>
-              <div className="lg:col-span-5 p-4 space-y-1 bg-[#EDF5DE]/55">
-                <div className="text-xs font-semibold text-[#426B00]">หลังใช้ระบบ (AI-Assisted)</div>
-                <p className="text-[#262626] leading-relaxed">{item.after}</p>
+              <div className="lg:col-span-5 p-4 space-y-1 bg-indigo-50/55">
+                <div className="text-xs font-semibold text-indigo-700">หลังใช้ระบบ (AI-Assisted)</div>
+                <p className="text-slate-900 leading-relaxed">{item.after}</p>
               </div>
             </div>
           ))}
@@ -253,12 +253,12 @@ export const PortfolioAboutView: React.FC<PortfolioAboutViewProps> = ({
 
       {/* Expected Benefits, Tech Stack, Limitations */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <section className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] p-6 space-y-3">
-          <h2 className="text-[15px] font-semibold text-[#262626] flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#2E9B62] shrink-0" />
+        <section className="bg-white border border-slate-200 rounded-2xl shadow-xs p-6 space-y-3">
+          <h2 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>ประโยชน์ที่คาดหวังเชิงกระบวนการ</span>
           </h2>
-          <ul className="space-y-2 text-[13px] text-[#5C6258] list-disc pl-4 leading-relaxed">
+          <ul className="space-y-2 text-[13px] text-slate-600 list-disc pl-4 leading-relaxed">
             <li>ลดภาระงานคัดกรองและส่งต่อคำร้องซ้ำซ้อนระหว่างแผนก</li>
             <li>ช่วยให้คำร้องเร่งด่วนสูงได้รับการมองเห็นและจัดลำดับก่อน</li>
             <li>สร้างข้อมูลสถิติรายเดือนและจุดคอขวดรายแผนกเพื่อการปรับปรุงต่อเนื่อง</li>
@@ -266,30 +266,30 @@ export const PortfolioAboutView: React.FC<PortfolioAboutViewProps> = ({
           </ul>
         </section>
 
-        <section className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] p-6 space-y-3">
-          <h2 className="text-[15px] font-semibold text-[#262626] flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#426B00] shrink-0" />
+        <section className="bg-white border border-slate-200 rounded-2xl shadow-xs p-6 space-y-3">
+          <h2 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
             <span>สถาปัตยกรรมและเทคโนโลยีที่ใช้</span>
           </h2>
           <div className="space-y-3">
             {TECH_STACK.map(({ title, detail, Icon }) => (
               <div key={title} className="flex items-start gap-2.5 text-[13px]">
-                <Icon className="w-4 h-4 text-[#426B00] shrink-0 mt-0.5" />
+                <Icon className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
                 <div>
-                  <div className="font-semibold text-[#262626]">{title}</div>
-                  <div className="text-[#5C6258] leading-relaxed">{detail}</div>
+                  <div className="font-semibold text-slate-900">{title}</div>
+                  <div className="text-slate-600 leading-relaxed">{detail}</div>
                 </div>
               </div>
             ))}
           </div>
         </section>
 
-        <section className="bg-white border border-[#E7E9E1] rounded-2xl shadow-[0_1px_3px_rgba(38,38,38,0.04)] p-6 space-y-3">
-          <h2 className="text-[15px] font-semibold text-[#262626] flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-[#9A630E] shrink-0" />
+        <section className="bg-white border border-slate-200 rounded-2xl shadow-xs p-6 space-y-3">
+          <h2 className="text-[15px] font-semibold text-slate-900 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>ขอบเขตระบบและความปลอดภัย (Scope)</span>
           </h2>
-          <ul className="space-y-2 text-[13px] text-[#5C6258] list-disc pl-4 leading-relaxed">
+          <ul className="space-y-2 text-[13px] text-slate-600 list-disc pl-4 leading-relaxed">
             <li>
               จัดเก็บข้อมูลในหน่วยความจำของเซิร์ฟเวอร์ (In-Memory Store) หากไม่ได้เชื่อมต่อ MongoDB —
               เมื่อรีสตาร์ตเซิร์ฟเวอร์ข้อมูลจะรีเซ็ตกลับเป็นชุดตัวอย่าง
@@ -299,12 +299,12 @@ export const PortfolioAboutView: React.FC<PortfolioAboutViewProps> = ({
               เพื่อให้สอดคล้องกับหลักการ RBAC บนเซิร์ฟเวอร์
             </li>
             <li>
-              ปัจจุบันคุณกำลังใช้งานในบทบาท <span className="font-mono font-semibold text-[#503D3D]">{currentUserRole}</span>{' '}
+              ปัจจุบันคุณกำลังใช้งานในบทบาท <span className="font-mono font-semibold text-slate-700">{currentUserRole}</span>{' '}
               — สามารถดูรายละเอียดสิทธิ์ความเป็นส่วนตัวได้ที่{' '}
               <button
                 type="button"
                 onClick={() => onNavigateTab('pdpa')}
-                className="underline font-semibold text-[#426B00] hover:text-[#76B900]"
+                className="underline font-semibold text-indigo-600 hover:text-indigo-700"
               >
                 ศูนย์ข้อมูลส่วนบุคคล (PDPA)
               </button>
