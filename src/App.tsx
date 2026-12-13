@@ -140,6 +140,7 @@ function getUserInitials(displayName: string): string {
 
 export default function App() {
   const [booting, setBooting] = useState(true);
+  const [bootError, setBootError] = useState<string | null>(null);
   const [workspaceInitialized, setWorkspaceInitialized] = useState(false);
   const [availableDepartments, setAvailableDepartments] = useState<string[]>([]);
   const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatus>({
@@ -435,12 +436,12 @@ export default function App() {
     [loadWorkspaceData],
   );
 
-  useEffect(() => {
-    let active = true;
-    api
-      .getAuthStatus()
-      .then(async (status) => {
-        if (!active) return;
+  const initializeSession = useCallback(
+    async (isCancelled?: () => boolean) => {
+      setBootError(null);
+      try {
+        const status = await api.getAuthStatus();
+        if (isCancelled?.()) return;
         setWorkspaceInitialized(status.workspaceInitialized);
         setAvailableDepartments(status.departments);
         if (status.runtimeStatus) {
@@ -450,14 +451,27 @@ export default function App() {
           setUser(status.user);
           await restoreUiAndLoadWorkspace(status.user);
         }
-      })
-      .finally(() => {
-        if (active) setBooting(false);
-      });
+      } catch (err) {
+        if (isCancelled?.()) return;
+        setBootError(
+          err instanceof Error
+            ? err.message
+            : 'ไม่สามารถเชื่อมต่อ Backend Server ได้ในขณะนี้',
+        );
+      } finally {
+        if (!isCancelled?.()) setBooting(false);
+      }
+    },
+    [restoreUiAndLoadWorkspace],
+  );
+
+  useEffect(() => {
+    let active = true;
+    void initializeSession(() => !active);
     return () => {
       active = false;
     };
-  }, [restoreUiAndLoadWorkspace]);
+  }, [initializeSession]);
 
   useEffect(() => {
     if (!user || booting) return;
@@ -645,6 +659,34 @@ export default function App() {
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center text-sm text-[#475569]">
         กำลังตรวจสอบสถานะความปลอดภัยและเซสชัน...
+      </div>
+    );
+  }
+
+  if (bootError && !user) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white border border-slate-200 rounded-2xl p-6 space-y-4 shadow-sm">
+          <div className="space-y-1">
+            <h1 className="text-base font-semibold text-slate-900">
+              ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ Backend ได้
+            </h1>
+            <p className="text-[13px] text-slate-600 leading-relaxed">{bootError}</p>
+          </div>
+          <p className="text-xs text-slate-500 leading-relaxed">
+            หากเพิ่ง Deploy แอปพลิเคชัน โปรดตรวจสอบว่าได้รันโหมด Full-Stack Server (ไม่ใช่ Static Hosting อย่างเดียว) และตั้งค่า Environment / Secrets ให้เรียบร้อย
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setBooting(true);
+              void initializeSession();
+            }}
+            className="w-full min-h-[42px] px-4 py-2 text-[13px] font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors"
+          >
+            ลองเชื่อมต่อใหม่
+          </button>
+        </div>
       </div>
     );
   }

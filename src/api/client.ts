@@ -50,13 +50,24 @@ async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
   });
 
   const contentType = res.headers.get('content-type') ?? '';
-  const data = contentType.includes('application/json') ? await res.json() : null;
+  const isJson = contentType.includes('application/json');
+  const data = isJson ? await res.json() : null;
 
   if (!res.ok) {
     if (res.status === 401 && onUnauthorizedCallback && !url.startsWith('/api/auth/')) {
       onUnauthorizedCallback();
     }
-    throw new ApiError(res.status, data?.error ?? 'เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์');
+    throw new ApiError(
+      res.status,
+      data?.error ?? `เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์ (HTTP ${res.status})`,
+    );
+  }
+
+  if (!isJson) {
+    throw new ApiError(
+      res.status,
+      'เซิร์ฟเวอร์ปลายทางไม่ตอบกลับเป็น API JSON (โปรดตรวจสอบว่า Backend Server กำลังทำงานอยู่)',
+    );
   }
 
   return data as T;
