@@ -928,7 +928,11 @@ export function createApp(options: CreateAppOptions = {}) {
 
           const attId = generateSecureId('att');
           const storagePath = safeResolvePath(store.uploadDir, `${attId}${fileCheck.extension}`);
-          fs.writeFileSync(storagePath, req.file.buffer);
+          try {
+            fs.writeFileSync(storagePath, req.file.buffer);
+          } catch {
+            // Ephemeral or read-only disk fallback: contentBase64 is persisted in store/MongoDB
+          }
           const nowIso = new Date().toISOString();
           const sizeLabel =
             req.file.size >= 1024 * 1024

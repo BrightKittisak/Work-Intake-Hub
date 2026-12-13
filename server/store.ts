@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import {
@@ -103,9 +104,22 @@ export class AppStore {
   private syncInFlight: Promise<void> | null = null;
 
   constructor(customUploadDir?: string) {
-    this.uploadDir =
-      customUploadDir ?? path.resolve(process.cwd(), '.secure_uploads');
-    fs.mkdirSync(this.uploadDir, { recursive: true });
+    const defaultDir =
+      process.env.VERCEL === '1' || process.env.AWS_LAMBDA_FUNCTION_NAME
+        ? path.join(os.tmpdir(), 'rf_secure_uploads')
+        : path.resolve(process.cwd(), '.secure_uploads');
+    let resolvedDir = customUploadDir ?? defaultDir;
+    try {
+      fs.mkdirSync(resolvedDir, { recursive: true });
+    } catch {
+      resolvedDir = path.join(os.tmpdir(), 'rf_secure_uploads');
+      try {
+        fs.mkdirSync(resolvedDir, { recursive: true });
+      } catch {
+        // Fallback safely if disk is unavailable; attachments remain persisted via contentBase64
+      }
+    }
+    this.uploadDir = resolvedDir;
     this.reset();
   }
 
