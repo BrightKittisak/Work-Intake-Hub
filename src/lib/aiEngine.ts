@@ -42,6 +42,12 @@ const CATEGORY_RULES: CategoryRule[] = [
       'เซิร์ฟเวอร์',
       'ระบบล่ม',
       'โน้ตบุ๊ก',
+      'notebook',
+      'laptop',
+      'printer',
+      'network',
+      'internet',
+      'login',
       'เมาส์',
       'คีย์บอร์ด',
       'it',
@@ -60,8 +66,11 @@ const CATEGORY_RULES: CategoryRule[] = [
       'ลางาน',
       'ลาพักร้อน',
       'ลาป่วย',
+      'ลากิจ',
+      'ลาคลอด',
       'สวัสดิการ',
       'เงินเดือน',
+      'รับรองเงินเดือน',
       'สลิป',
       'ประกันสังคม',
       'ประกันกลุ่ม',
@@ -212,6 +221,15 @@ const LOW_PRIORITY_KEYWORDS = [
   'ขอทราบ',
 ];
 
+function matchesKeyword(text: string, keyword: string): boolean {
+  const kw = keyword.toLowerCase();
+  if (/^[a-z0-9-]+$/.test(kw)) {
+    const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, 'i').test(text);
+  }
+  return text.includes(kw);
+}
+
 export function analyzeRequestWithDemoAI(input: {
   title: string;
   description: string;
@@ -223,7 +241,7 @@ export function analyzeRequestWithDemoAI(input: {
   let bestMatches: string[] = [];
 
   for (const rule of CATEGORY_RULES) {
-    const matches = rule.keywords.filter((kw) => combined.includes(kw.toLowerCase()));
+    const matches = rule.keywords.filter((kw) => matchesKeyword(combined, kw));
     if (matches.length > bestMatches.length) {
       bestMatches = matches;
       bestRule = rule;
@@ -235,8 +253,9 @@ export function analyzeRequestWithDemoAI(input: {
     ? bestRule.department
     : 'ฝ่ายบริหารงานทั่วไป (General Administration)';
 
-  const highHits = HIGH_PRIORITY_KEYWORDS.filter((kw) => combined.includes(kw));
-  const lowHits = LOW_PRIORITY_KEYWORDS.filter((kw) => combined.includes(kw));
+  const priorityText = combined.replace(/ไม่\s*เร่งด่วน|ไม่\s*ด่วน/g, ' ');
+  const highHits = HIGH_PRIORITY_KEYWORDS.filter((kw) => matchesKeyword(priorityText, kw));
+  const lowHits = LOW_PRIORITY_KEYWORDS.filter((kw) => matchesKeyword(combined, kw));
 
   let priority: PriorityLevel = 'Medium';
   if (highHits.length > 0) {
@@ -245,17 +264,29 @@ export function analyzeRequestWithDemoAI(input: {
     priority = 'Low';
   }
 
+  const cleanTitle = input.title.trim().replace(/\s+/g, ' ');
   const cleanDesc = input.description.trim().replace(/\s+/g, ' ');
-  const summary =
-    cleanDesc.length > 110
-      ? `${cleanDesc.slice(0, 107)}...`
-      : cleanDesc || input.title.trim();
+  const descBody =
+    cleanDesc.length > 110 ? `${cleanDesc.slice(0, 107)}...` : cleanDesc;
+  const summary = descBody
+    ? descBody.toLowerCase().startsWith(cleanTitle.toLowerCase())
+      ? descBody
+      : `${cleanTitle} — ${descBody}`
+    : cleanTitle;
 
   const deptLabel = input.employeeDepartment ? ` (${input.employeeDepartment})` : '';
-  const enrichedSummary =
-    category === 'IT Support' && (combined.includes('เปิดไม่ติด') || combined.includes('เปิดใช้งานไม่ได้'))
-      ? `พนักงาน${deptLabel}ไม่สามารถเปิดใช้งานเครื่องคอมพิวเตอร์ได้ ส่งผลให้ไม่สามารถปฏิบัติงานต่อเนื่อง`
-      : `สรุปคำขอ${deptLabel}: ${summary}`;
+  const isComputerBootIssue =
+    category === 'IT Support' &&
+    (combined.includes('เปิดไม่ติด') || combined.includes('เปิดใช้งานไม่ได้')) &&
+    (combined.includes('คอมพิวเตอร์') ||
+      combined.includes('โน้ตบุ๊ก') ||
+      matchesKeyword(combined, 'notebook') ||
+      matchesKeyword(combined, 'laptop') ||
+      matchesKeyword(combined, 'pc'));
+
+  const enrichedSummary = isComputerBootIssue
+    ? `พนักงาน${deptLabel}ไม่สามารถเปิดใช้งานเครื่องคอมพิวเตอร์ได้ ส่งผลให้ไม่สามารถปฏิบัติงานต่อเนื่อง`
+    : `สรุปคำขอ${deptLabel}: ${summary}`;
 
   const recommendedAction = bestRule
     ? `${bestRule.actionTemplate}${priority === 'High' ? ' (แนะนำดำเนินการเร่งด่วนภายใน 2 ชั่วโมง)' : ''}`
@@ -265,7 +296,7 @@ export function analyzeRequestWithDemoAI(input: {
     ? bestRule.responseTemplate
     : 'ได้รับคำขอของคุณเรียบร้อยแล้ว เจ้าหน้าที่ผู้ดูแลจะตรวจสอบและติดต่อกลับโดยเร็ว';
 
-  const allKeywords = Array.from(new Set([...bestMatches, ...highHits]));
+  const allKeywords = Array.from(new Set([...bestMatches, ...highHits, ...lowHits]));
   const confidence = Math.min(0.95, Number((0.68 + allKeywords.length * 0.06).toFixed(2)));
 
   return {
@@ -342,6 +373,7 @@ export interface OperationalInsights {
     pending: number;
     inProgress: number;
     completed: number;
+    cancelled: number;
     highPriority: number;
     avgResolutionHours: number;
     aiReviewedRate: number;
@@ -419,6 +451,7 @@ export function computeOperationalInsights(requests: EmployeeRequest[]): Operati
   const inProgress = requests.filter((r) => r.status === 'กำลังดำเนินการ').length;
   const completedList = requests.filter((r) => r.status === 'เสร็จสิ้น');
   const completed = completedList.length;
+  const cancelled = requests.filter((r) => r.status === 'ยกเลิก').length;
   const highPriority = requests.filter(
     (r) => r.priority === 'High' && r.status !== 'เสร็จสิ้น' && r.status !== 'ยกเลิก',
   ).length;
@@ -577,6 +610,7 @@ export function computeOperationalInsights(requests: EmployeeRequest[]): Operati
       pending,
       inProgress,
       completed,
+      cancelled,
       highPriority,
       avgResolutionHours,
       aiReviewedRate,

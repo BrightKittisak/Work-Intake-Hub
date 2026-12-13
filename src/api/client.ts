@@ -129,6 +129,11 @@ export const api = {
       method: 'PATCH',
     }),
 
+  markAllNotificationsRead: () =>
+    apiFetch<{ ok: boolean; updatedCount: number }>('/api/notifications/read-all', {
+      method: 'POST',
+    }),
+
   getSops: () => apiFetch<{ sops: SOPItem[] }>('/api/sops'),
 
   // Requests
@@ -140,6 +145,8 @@ export const api = {
     category?: string;
     priority?: string;
     department?: string;
+    dateFrom?: string;
+    dateTo?: string;
     sort?: 'newest' | 'oldest';
   }) => {
     const params = new URLSearchParams();
@@ -150,10 +157,15 @@ export const api = {
     if (query?.category && query.category !== 'ALL') params.set('category', query.category);
     if (query?.priority && query.priority !== 'ALL') params.set('priority', query.priority);
     if (query?.department && query.department !== 'ALL') params.set('department', query.department);
+    if (query?.dateFrom) params.set('dateFrom', query.dateFrom);
+    if (query?.dateTo) params.set('dateTo', query.dateTo);
     if (query?.sort) params.set('sort', query.sort);
     const qs = params.toString();
     return apiFetch<PaginatedRequestsResponse>(`/api/requests${qs ? `?${qs}` : ''}`);
   },
+
+  getRequest: (id: string) =>
+    apiFetch<{ request: EmployeeRequest }>(`/api/requests/${encodeURIComponent(id)}`),
 
   createRequest: (payload: {
     title: string;

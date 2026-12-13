@@ -607,6 +607,28 @@ export function createApp(options: CreateAppOptions = {}) {
     res.json({ notification: notif });
   });
 
+  app.post('/api/notifications/read-all', authGuard, (req: AuthenticatedRequest, res) => {
+    const user = req.authUser!;
+    let updatedCount = 0;
+    for (const n of store.notifications) {
+      const isVisible =
+        user.role === 'ADMIN'
+          ? n.targetRole === 'ADMIN' || n.targetRole === 'ALL'
+          : user.role === 'STAFF'
+            ? (n.targetRole === 'STAFF' && (!n.targetUserId || n.targetUserId === user.id)) ||
+              n.targetRole === 'ALL'
+            : (n.targetRole === 'EMPLOYEE' && n.targetUserId === user.id) ||
+              n.targetRole === 'ALL';
+
+      if (isVisible && !n.read) {
+        n.read = true;
+        store.saveNotification(n, false);
+        updatedCount += 1;
+      }
+    }
+    res.json({ ok: true, updatedCount });
+  });
+
   app.get('/api/sops', authGuard, (req: AuthenticatedRequest, res) => {
     const user = req.authUser!;
     const list =
@@ -715,7 +737,12 @@ export function createApp(options: CreateAppOptions = {}) {
     const categoryParam = typeof req.query.category === 'string' ? req.query.category.trim() : 'ALL';
     const priorityParam = typeof req.query.priority === 'string' ? req.query.priority.trim() : 'ALL';
     const deptParam = typeof req.query.department === 'string' ? req.query.department.trim() : 'ALL';
+    const dateFromParam = typeof req.query.dateFrom === 'string' ? req.query.dateFrom.trim() : '';
+    const dateToParam = typeof req.query.dateTo === 'string' ? req.query.dateTo.trim() : '';
     const sortParam = req.query.sort === 'oldest' ? 'oldest' : 'newest';
+
+    const dateFromMs = dateFromParam ? new Date(`${dateFromParam}T00:00:00`).getTime() : NaN;
+    const dateToMs = dateToParam ? new Date(`${dateToParam}T23:59:59.999`).getTime() : NaN;
 
     // Status counts over the role-visible scope (or filtered by non-status facets)
     const statusCounts: Record<string, number> = { ALL: allVisible.length };
@@ -728,11 +755,21 @@ export function createApp(options: CreateAppOptions = {}) {
       if (categoryParam && categoryParam !== 'ALL' && r.category !== categoryParam) return false;
       if (priorityParam && priorityParam !== 'ALL' && r.priority !== priorityParam) return false;
       if (deptParam && deptParam !== 'ALL' && r.employeeDepartment !== deptParam) return false;
+      if (Number.isFinite(dateFromMs)) {
+        const createdMs = new Date(r.createdAt).getTime();
+        if (Number.isFinite(createdMs) && createdMs < dateFromMs) return false;
+      }
+      if (Number.isFinite(dateToMs)) {
+        const createdMs = new Date(r.createdAt).getTime();
+        if (Number.isFinite(createdMs) && createdMs > dateToMs) return false;
+      }
       if (!searchQ) return true;
       return (
         r.id.toLowerCase().includes(searchQ) ||
         r.title.toLowerCase().includes(searchQ) ||
+        r.description.toLowerCase().includes(searchQ) ||
         r.employeeName.toLowerCase().includes(searchQ) ||
+        r.employeeDepartment.toLowerCase().includes(searchQ) ||
         r.assignedDepartment.toLowerCase().includes(searchQ) ||
         r.assignedStaff.toLowerCase().includes(searchQ)
       );
@@ -1123,6 +1160,8 @@ export function createApp(options: CreateAppOptions = {}) {
       target.updatedAt = new Date().toISOString();
       if (parsed.data.status === 'เสร็จสิ้น') {
         target.resolvedAt = target.updatedAt;
+      } else {
+        delete target.resolvedAt;
       }
       target.activities.push({
         id: generateSecureId('act'),
@@ -1135,12 +1174,22 @@ export function createApp(options: CreateAppOptions = {}) {
 
       store.saveRequest(target, false);
 
+      const notifType =
+        target.status === 'เสร็จสิ้น'
+          ? 'completed'
+          : target.status === 'รอข้อมูลเพิ่มเติม'
+            ? 'info_requested'
+            : 'status_changed';
+
       store.saveNotification(
         {
           id: generateSecureId('notif'),
           requestId: target.id,
-          type: target.status === 'เสร็จสิ้น' ? 'completed' : 'status_changed',
-          title: `อัปเดตสถานะ: ${target.status}`,
+          type: notifType,
+          title:
+            target.status === 'รอข้อมูลเพิ่มเติม'
+              ? 'เจ้าหน้าที่ขอข้อมูลเพิ่มเติม'
+              : `อัปเดตสถานะ: ${target.status}`,
           message: `${target.id}: ${user.displayName} เปลี่ยนสถานะเป็น ${target.status}`,
           targetUserId: target.employeeId,
           targetRole: 'EMPLOYEE',
@@ -1220,14 +1269,27 @@ export function createApp(options: CreateAppOptions = {}) {
       }
 
       if (data.status) {
-        target.status = data.status;
-        if (data.status === 'เสร็จสิ้น') {
-          target.resolvedAt = new Date().toISOString();
+        if (
+          data.status === 'รอตรวจสอบ' &&
+          prev.status === 'รอตรวจสอบ' &&
+          (data.confirmAiSuggestion || target.assignedStaffId)
+        ) {
+          target.status = target.assignedStaffId ? 'กำลังดำเนินการ' : 'รอมอบหมาย';
+        } else {
+          target.status = data.status;
         }
       } else if (data.assignedStaffId && target.status === 'รอตรวจสอบ') {
         target.status = 'กำลังดำเนินการ';
       } else if (data.confirmAiSuggestion && target.status === 'รอตรวจสอบ') {
         target.status = target.assignedStaffId ? 'กำลังดำเนินการ' : 'รอมอบหมาย';
+      }
+
+      if (target.status === 'เสร็จสิ้น') {
+        if (!target.resolvedAt) {
+          target.resolvedAt = new Date().toISOString();
+        }
+      } else {
+        delete target.resolvedAt;
       }
 
       if (data.confirmAiSuggestion) {
@@ -1249,16 +1311,59 @@ export function createApp(options: CreateAppOptions = {}) {
 
       store.saveRequest(target, false);
 
-      if (target.assignedStaffId) {
+      if (
+        target.assignedStaffId &&
+        (target.assignedStaffId !== prev.assignedStaffId || target.status !== prev.status)
+      ) {
         store.saveNotification(
           {
             id: generateSecureId('notif'),
             requestId: target.id,
             type: 'assigned',
-            title: 'ได้รับมอบหมายคำขอใหม่',
+            title:
+              target.assignedStaffId !== prev.assignedStaffId
+                ? 'ได้รับมอบหมายคำขอใหม่'
+                : `ผู้ดูแลอัปเดตคำขอ: ${target.status}`,
             message: `${target.id}: ${target.title}`,
             targetUserId: target.assignedStaffId,
             targetRole: 'STAFF',
+            read: false,
+            createdAt: target.updatedAt,
+          },
+          true,
+        );
+      }
+
+      if (
+        target.status !== prev.status ||
+        data.confirmAiSuggestion ||
+        target.assignedStaffId !== prev.assignedStaffId
+      ) {
+        const empNotifType =
+          target.status === 'เสร็จสิ้น'
+            ? 'completed'
+            : target.status === 'รอข้อมูลเพิ่มเติม'
+              ? 'info_requested'
+              : target.assignedStaffId && target.assignedStaffId !== prev.assignedStaffId
+                ? 'assigned'
+                : 'status_changed';
+        const empTitle =
+          target.status === 'เสร็จสิ้น'
+            ? 'คำขอของคุณเสร็จสิ้นแล้ว'
+            : target.status === 'รอข้อมูลเพิ่มเติม'
+              ? 'ผู้ดูแลขอข้อมูลเพิ่มเติม'
+              : target.assignedStaffId && target.assignedStaffId !== prev.assignedStaffId
+                ? `มอบหมายเจ้าหน้าที่แล้ว (${target.assignedStaff})`
+                : `อัปเดตสถานะคำขอ: ${target.status}`;
+        store.saveNotification(
+          {
+            id: generateSecureId('notif'),
+            requestId: target.id,
+            type: empNotifType,
+            title: empTitle,
+            message: `${target.id}: ${target.title} (สถานะปัจจุบัน: ${target.status})`,
+            targetUserId: target.employeeId,
+            targetRole: 'EMPLOYEE',
             read: false,
             createdAt: target.updatedAt,
           },
@@ -1402,6 +1507,54 @@ export function createApp(options: CreateAppOptions = {}) {
     target.comments.push(comment);
     target.updatedAt = now;
     store.saveRequest(target, false);
+
+    if (user.role === 'EMPLOYEE') {
+      if (target.assignedStaffId) {
+        store.saveNotification(
+          {
+            id: generateSecureId('notif'),
+            requestId: target.id,
+            type: 'status_changed',
+            title: 'พนักงานตอบกลับในคำขอ',
+            message: `${target.id}: ${user.displayName} แสดงความคิดเห็นใหม่`,
+            targetUserId: target.assignedStaffId,
+            targetRole: 'STAFF',
+            read: false,
+            createdAt: now,
+          },
+          true,
+        );
+      } else {
+        store.saveNotification(
+          {
+            id: generateSecureId('notif'),
+            requestId: target.id,
+            type: 'status_changed',
+            title: 'พนักงานแสดงความคิดเห็นเพิ่มเติม',
+            message: `${target.id}: ${user.displayName} แสดงความคิดเห็นใหม่`,
+            targetRole: 'ADMIN',
+            read: false,
+            createdAt: now,
+          },
+          true,
+        );
+      }
+    } else if (target.employeeId !== user.id) {
+      store.saveNotification(
+        {
+          id: generateSecureId('notif'),
+          requestId: target.id,
+          type: 'status_changed',
+          title: 'มีข้อความตอบกลับใหม่ในคำขอของคุณ',
+          message: `${target.id}: ${user.displayName} ส่งข้อความถึงคุณ`,
+          targetUserId: target.employeeId,
+          targetRole: 'EMPLOYEE',
+          read: false,
+          createdAt: now,
+        },
+        true,
+      );
+    }
 
     store.appendAuditLog({
       userId: user.id,

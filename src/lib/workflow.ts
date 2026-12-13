@@ -62,7 +62,7 @@ export function getWorkflowProgress(request: EmployeeRequest): WorkflowStepState
     completedUpTo = 5;
   }
   if (isInProgress) {
-    completedUpTo = 6;
+    completedUpTo = 7;
   }
   if (isCompleted) {
     completedUpTo = 8;
@@ -75,7 +75,7 @@ export function getWorkflowProgress(request: EmployeeRequest): WorkflowStepState
         stepNumber,
         title: def.title,
         description: def.description,
-        status: stepNumber <= 3 ? 'completed' : 'cancelled',
+        status: stepNumber <= Math.min(completedUpTo, 5) ? 'completed' : 'cancelled',
       };
     }
 

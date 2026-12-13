@@ -1,26 +1,64 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", "Noto Sans Thai", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "IBM Plex Sans Thai", "Outfit", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Outfit", "IBM Plex Sans Thai", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-brand-primary: #75B900;
-  --color-brand-primary-dark: #4B7A00;
-  --color-brand-secondary: #503B3B;
-  --color-canvas: #F8F9F4;
+  --color-brand-primary: #76B900;
+  --color-brand-dark: #426B00;
+  --color-brand-brown: #503D3D;
+  --color-brand-muted: #EDF5DE;
+  --color-brand-border: #D5E5B4;
+
+  --color-canvas: #F5F6F0;
+  --color-canvas-subtle: #EFF1E8;
   --color-surface: #FFFFFF;
-  --color-border-hairline: #E5E6DE;
+  --color-text-primary: #262626;
+  --color-text-secondary: #5C6258;
+  --color-text-muted: #737373;
+  --color-border-hairline: #E7E9E1;
+
+  --color-semantic-success: #2E9B62;
+  --color-semantic-warning: #D97706;
+  --color-semantic-danger: #DC5555;
+  --color-semantic-info: #4787C7;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #F8F9F4;
-    color: #2A2222;
+    font-size: 16px;
+    background-color: #F5F6F0;
+    color: #262626;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-size: 14px;
+    line-height: 1.6;
   }
 
   h1, h2, h3, h4 {
+    font-family: var(--font-display);
     text-wrap: balance;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    outline-color: #426B00;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #426B00;
+    outline-offset: 2px;
   }
 }
 
@@ -28,7 +66,11 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom subtle scrollbars for high-density tables and panels */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Subtle enterprise scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -39,10 +81,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #D5D6CC;
+  background: #D5D8CC;
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #B8B9AD;
+  background: #B8BDB0;
 }

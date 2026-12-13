@@ -116,54 +116,65 @@ export class AppStore {
       return;
     }
     const dbName = process.env.MONGODB_DB_NAME?.trim() || 'employee_request_db';
-    const { MongoPersistenceAdapter } = await import('./mongoSync');
-    const adapter = new MongoPersistenceAdapter(uri, dbName);
-    await adapter.connectAndEnsureIndexes();
-    const existing = await adapter.loadAll();
+    try {
+      const { MongoPersistenceAdapter } = await import('./mongoSync');
+      const adapter = new MongoPersistenceAdapter(uri, dbName);
+      await adapter.connectAndEnsureIndexes();
+      const existing = await adapter.loadAll();
 
-    if (existing.hasExistingData) {
-      this.workspaceInitialized = existing.workspaceInitialized;
-      this.users.clear();
-      this.usersByEmail.clear();
-      for (const u of existing.users) {
-        this.users.set(u.id, u);
-        this.usersByEmail.set(u.email.toLowerCase(), u.id);
-      }
-      this.sessions.clear();
-      const now = Date.now();
-      for (const s of existing.sessions) {
-        if (s.expiresAt > now) {
-          this.sessions.set(s.id, s);
+      if (existing.hasExistingData) {
+        this.workspaceInitialized = existing.workspaceInitialized;
+        this.users.clear();
+        this.usersByEmail.clear();
+        for (const u of existing.users) {
+          this.users.set(u.id, u);
+          this.usersByEmail.set(u.email.toLowerCase(), u.id);
         }
+        this.sessions.clear();
+        const now = Date.now();
+        for (const s of existing.sessions) {
+          if (s.expiresAt > now) {
+            this.sessions.set(s.id, s);
+          }
+        }
+        this.requests = existing.requests;
+        this.categories =
+          existing.categories.length > 0 ? existing.categories : structuredClone(SEED_CATEGORIES);
+        this.departments =
+          existing.departments.length > 0
+            ? existing.departments
+            : DEPARTMENTS.map((name, idx) => ({ id: `dept-${idx + 1}`, name, active: true }));
+        this.sops = existing.sops.length > 0 ? existing.sops : structuredClone(SEED_SOPS);
+        this.notifications = existing.notifications;
+        this.auditLogs = existing.auditLogs;
+        this.pdpaRequests = existing.pdpaRequests;
+        this.attachments.clear();
+        for (const att of existing.attachments) {
+          this.attachments.set(att.id, att);
+        }
+      } else {
+        await adapter.seedInitialData({
+          workspaceInitialized: this.workspaceInitialized,
+          users: Array.from(this.users.values()),
+          requests: this.requests,
+          categories: this.categories,
+          departments: this.departments,
+          sops: this.sops,
+          notifications: this.notifications,
+        });
       }
-      this.requests = existing.requests;
-      this.categories =
-        existing.categories.length > 0 ? existing.categories : structuredClone(SEED_CATEGORIES);
-      this.departments =
-        existing.departments.length > 0
-          ? existing.departments
-          : DEPARTMENTS.map((name, idx) => ({ id: `dept-${idx + 1}`, name, active: true }));
-      this.sops = existing.sops.length > 0 ? existing.sops : structuredClone(SEED_SOPS);
-      this.notifications = existing.notifications;
-      this.auditLogs = existing.auditLogs;
-      this.pdpaRequests = existing.pdpaRequests;
-      this.attachments.clear();
-      for (const att of existing.attachments) {
-        this.attachments.set(att.id, att);
-      }
-    } else {
-      await adapter.seedInitialData({
-        workspaceInitialized: this.workspaceInitialized,
-        users: Array.from(this.users.values()),
-        requests: this.requests,
-        categories: this.categories,
-        departments: this.departments,
-        sops: this.sops,
-        notifications: this.notifications,
-      });
-    }
 
-    this.mongoAdapter = adapter;
+      this.mongoAdapter = adapter;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unknown error';
+      const hint = /tlsv1 alert internal error|SSL alert number 80/i.test(msg)
+        ? ' — Check MongoDB Atlas Network Access (allow 0.0.0.0/0) and ensure the cluster is active'
+        : '';
+      console.warn(
+        `[AI Studio] MongoDB unavailable — falling back to in-memory storage: ${msg}${hint}`,
+      );
+      this.mongoAdapter = null;
+    }
   }
 
   async flushPersistence(): Promise<void> {
@@ -196,6 +207,40 @@ export class AppStore {
     this.auditLogs = [];
     this.pdpaRequests = [];
     this.attachments.clear();
+
+    // Provision valid minimal sample attachment files for seeded requests
+    for (const reqItem of this.requests) {
+      if (!reqItem.attachment) continue;
+      const ext = reqItem.attachment.mimeType === 'application/pdf' ? '.pdf' : '.jpg';
+      const storagePath = path.join(this.uploadDir, `${reqItem.attachment.id}${ext}`);
+      try {
+        if (!fs.existsSync(storagePath)) {
+          const sampleBytes =
+            ext === '.pdf'
+              ? Buffer.from(
+                  '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n',
+                  'ascii',
+                )
+              : Buffer.from([
+                  0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01,
+                  0x01, 0x01, 0x00, 0x48, 0x00, 0x48, 0x00, 0x00, 0xff, 0xd9,
+                ]);
+          fs.writeFileSync(storagePath, sampleBytes);
+        }
+        this.attachments.set(reqItem.attachment.id, {
+          id: reqItem.attachment.id,
+          requestId: reqItem.id,
+          originalName: reqItem.attachment.originalName,
+          mimeType: reqItem.attachment.mimeType,
+          sizeBytes: reqItem.attachment.sizeBytes,
+          storagePath,
+          uploadedBy: reqItem.employeeId,
+          uploadedAt: reqItem.attachment.uploadedAt,
+        });
+      } catch {
+        // Ignore sample attachment disk write failure safely
+      }
+    }
 
     const envPasscode = process.env.ADMIN_BOOTSTRAP_PASSCODE?.trim();
     if (envPasscode && envPasscode.length >= 10) {

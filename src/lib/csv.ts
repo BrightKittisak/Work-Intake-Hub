@@ -1,7 +1,11 @@
 import { EmployeeRequest } from '../types/request';
+import { evaluateRequestSla } from './sla';
 
 function escapeCsvCell(value: string): string {
-  const clean = value.replace(/\r?\n/g, ' ').replace(/"/g, '""');
+  let clean = value.replace(/\r?\n/g, ' ').replace(/"/g, '""');
+  if (/^[=+\-@\t\r]/.test(clean)) {
+    clean = `'${clean}`;
+  }
   return `"${clean}"`;
 }
 
@@ -14,29 +18,38 @@ export function buildRequestsCsv(requests: EmployeeRequest[]): string {
     'หมวดหมู่',
     'ระดับความเร่งด่วน',
     'สถานะ',
+    'สถานะ SLA',
     'หน่วยงานที่รับผิดชอบ',
     'เจ้าหน้าที่ผู้ดำเนินการ',
     'แหล่งวิเคราะห์ AI',
+    'ผู้ดูแลยืนยันผล AI',
     'สรุปจาก AI',
     'วันที่สร้าง',
     'วันที่อัปเดตล่าสุด',
+    'วันที่ปิดงาน',
   ];
 
-  const rows = requests.map((req) => [
-    req.id,
-    req.title,
-    req.employeeName,
-    req.employeeDepartment,
-    req.category,
-    req.priority,
-    req.status,
-    req.assignedDepartment || '-',
-    req.assignedStaff || '-',
-    req.aiAnalysis.source === 'live' ? 'Live AI' : 'Demo AI',
-    req.aiAnalysis.summary,
-    req.createdAt,
-    req.updatedAt,
-  ]);
+  const rows = requests.map((req) => {
+    const sla = evaluateRequestSla(req);
+    return [
+      req.id,
+      req.title,
+      req.employeeName,
+      req.employeeDepartment,
+      req.category,
+      req.priority,
+      req.status,
+      sla.status,
+      req.assignedDepartment || '-',
+      req.assignedStaff || '-',
+      req.aiAnalysis.source === 'live' ? 'Live AI' : 'Demo AI',
+      req.aiReviewedByAdmin ? 'ยืนยันแล้ว' : 'รอตรวจสอบ',
+      req.aiAnalysis.summary,
+      req.createdAt,
+      req.updatedAt,
+      req.resolvedAt ?? '-',
+    ];
+  });
 
   const csvLines = [
     headers.map(escapeCsvCell).join(','),
@@ -58,5 +71,5 @@ export function downloadRequestsCsv(requests: EmployeeRequest[], filename?: stri
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

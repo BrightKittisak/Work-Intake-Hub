@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
-import { Paperclip, ShieldAlert, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
+import { Paperclip, ShieldAlert, UploadCloud, X } from 'lucide-react';
 import { api } from '../api/client';
+import { readStorageJson, removeStorageKey, writeStorageJson } from '../lib/storage';
 import {
   CATEGORY_LABELS_TH,
   type CategoryDefinition,
@@ -10,50 +12,146 @@ import {
 } from '../types/request';
 
 interface RequestFormModalProps {
+  userId: string;
   categories: CategoryDefinition[];
   onClose: () => void;
   onCreated: (request: EmployeeRequest, warning?: string) => void;
 }
 
+interface RequestDraft {
+  title: string;
+  description: string;
+  category: RequestCategory | '';
+  priority: PriorityLevel | '';
+  aiConsentAccepted: boolean;
+}
+
+const QUICK_STARTERS: Array<{
+  label: string;
+  title: string;
+  description: string;
+  category: RequestCategory;
+}> = [
+  {
+    label: 'แจ้งซ่อมคอม / Wi-Fi',
+    title: 'อุปกรณ์คอมพิวเตอร์หรืออินเทอร์เน็ตใช้งานไม่ได้',
+    description: 'สถานที่/ชั้น: ... อาการที่พบ: ... เวลาที่เริ่มเกิดปัญหา: ...',
+    category: 'IT Support',
+  },
+  {
+    label: 'เบิกค่าใช้จ่าย',
+    title: 'ขอเบิกจ่ายค่าใช้จ่ายปฏิบัติงานและแนบใบเสร็จ',
+    description: 'รายการค่าใช้จ่าย: ... วันที่เกิดรายการ: ... ยอดเงินรวมและเอกสารแนบ: ...',
+    category: 'Accounting & Finance',
+  },
+  {
+    label: 'ขอวันลา / เอกสาร HR',
+    title: 'ขออนุมัติวันลาหรือหนังสือรับรองการทำงาน',
+    description: 'ประเภทคำขอ: ... ช่วงวันที่ต้องการ: ... เหตุผลหรือภาษาเอกสารที่ต้องการ: ...',
+    category: 'HR & Personnel',
+  },
+  {
+    label: 'ซ่อมแอร์ / อาคาร',
+    title: 'แจ้งซ่อมระบบปรับอากาศหรืออุปกรณ์ภายในอาคาร',
+    description: 'โซน/ห้องที่พบปัญหา: ... ลักษณะอาการ: ... ระดับผลกระทบต่อการทำงาน: ...',
+    category: 'Maintenance',
+  },
+];
+
 const MAX_BYTES = 2 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'application/pdf']);
+const ALLOWED_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.pdf'];
 
 export const RequestFormModal: React.FC<RequestFormModalProps> = ({
+  userId,
   categories,
   onClose,
   onCreated,
 }) => {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState<RequestCategory | ''>('');
-  const [priority, setPriority] = useState<PriorityLevel | ''>('');
+  const draftKey = `rf_request_draft_${userId}`;
+  const initialDraft = readStorageJson<RequestDraft>(draftKey, {
+    title: '',
+    description: '',
+    category: '',
+    priority: '',
+    aiConsentAccepted: true,
+  });
+
+  const [title, setTitle] = useState(initialDraft.title ?? '');
+  const [description, setDescription] = useState(initialDraft.description ?? '');
+  const [category, setCategory] = useState<RequestCategory | ''>(initialDraft.category ?? '');
+  const [priority, setPriority] = useState<PriorityLevel | ''>(initialDraft.priority ?? '');
   const [file, setFile] = useState<File | null>(null);
-  const [aiConsentAccepted, setAiConsentAccepted] = useState(true);
+  const [dragOver, setDragOver] = useState(false);
+  const [aiConsentAccepted, setAiConsentAccepted] = useState(
+    initialDraft.aiConsentAccepted ?? true,
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeCategories = categories.filter((c) => c.active);
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  useEffect(() => {
+    writeStorageJson<RequestDraft>(draftKey, {
+      title,
+      description,
+      category,
+      priority,
+      aiConsentAccepted,
+    });
+  }, [draftKey, title, description, category, priority, aiConsentAccepted]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose]);
+
+  const validateFile = (selected: File | null) => {
     setError(null);
-    const selected = e.target.files?.[0] ?? null;
     if (!selected) {
       setFile(null);
       return;
     }
     if (selected.size > MAX_BYTES) {
       setError('ไฟล์แนบต้องมีขนาดไม่เกิน 2 MB');
-      e.target.value = '';
+      if (fileInputRef.current) fileInputRef.current.value = '';
       setFile(null);
       return;
     }
-    if (!ALLOWED_TYPES.has(selected.type)) {
+    const lowerName = selected.name.toLowerCase();
+    const hasAllowedExt = ALLOWED_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+    const typeAllowed = ALLOWED_TYPES.has(selected.type) || (selected.type === '' && hasAllowedExt);
+    if (!typeAllowed) {
       setError('อนุญาตเฉพาะไฟล์ภาพ PNG, JPG, WebP หรือเอกสาร PDF เท่านั้น');
-      e.target.value = '';
+      if (fileInputRef.current) fileInputRef.current.value = '';
       setFile(null);
       return;
     }
     setFile(selected);
+  };
+
+  const handleClearFile = () => {
+    setFile(null);
+    setError(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleClearDraft = () => {
+    setTitle('');
+    setDescription('');
+    setCategory('');
+    setPriority('');
+    setAiConsentAccepted(true);
+    handleClearFile();
+    removeStorageKey(draftKey);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -69,9 +167,10 @@ export const RequestFormModal: React.FC<RequestFormModalProps> = ({
         aiConsentAccepted,
         attachment: file,
       });
+      removeStorageKey(draftKey);
       onCreated(res.request, res.providerWarning);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'ไม่สามารถส่งคำขอได้');
+      setError(err instanceof Error ? err.message : 'ไม่สามารถส่งคำร้องได้');
     } finally {
       setSubmitting(false);
     }
@@ -82,38 +181,68 @@ export const RequestFormModal: React.FC<RequestFormModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-req-title"
-      className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-[#262626]/45 flex items-end sm:items-center justify-center p-0 sm:p-4"
     >
-      <div className="bg-white border border-[#E5E6DE] rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5">
-        <div className="flex items-start justify-between gap-4 border-b border-[#E5E6DE] pb-4">
+      <motion.div
+        initial={{ y: 24, opacity: 0.9 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white border border-[#E7E9E1] rounded-t-2xl sm:rounded-2xl max-w-2xl w-full max-h-[92vh] overflow-y-auto shadow-[0_20px_50px_rgba(38,38,38,0.18)] p-5 sm:p-6 space-y-5"
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-[#E7E9E1] pb-4">
           <div>
-            <h2 id="create-req-title" className="text-lg font-bold text-[#2A2222]">
-              สร้างคำขอรับบริการใหม่
+            <h2 id="create-req-title" className="text-lg font-semibold text-[#262626]">
+              สร้างคำร้องด่วน (Quick Request)
             </h2>
-            <p className="text-xs text-[#503B3B] mt-1">
-              กรอกรายละเอียดให้ชัดเจน ระบบจะให้ AI ช่วยเสนอหมวดหมู่เบื้องต้นโดยรอผู้ดูแลตรวจสอบยืนยัน
+            <p className="text-[13px] text-[#737373] mt-1">
+              เลือกเทมเพลตด่วนหรือพิมพ์ปัญหาเป็นภาษาไทย ระบบจะให้ AI ช่วยคัดกรองโดยรอผู้ดูแลยืนยัน
             </p>
           </div>
           <button
             type="button"
-            aria-label="ปิดหน้าต่างสร้างคำขอ"
+            aria-label="ปิดหน้าต่างสร้างคำร้อง"
             onClick={onClose}
-            className="p-1.5 text-[#503B3B] hover:text-[#2A2222] rounded-lg hover:bg-[#F8F9F4]"
+            className="min-w-[38px] min-h-[38px] flex items-center justify-center text-[#737373] hover:text-[#262626] rounded-xl hover:bg-[#F5F6F0] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
+        {/* Quick-Start Templates */}
+        <div className="space-y-2">
+          <div className="text-xs font-semibold text-[#737373]">
+            เทมเพลตเริ่มเรื่องด่วน (คลิกเพื่อเติมโครงข้อความอัตโนมัติ)
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {QUICK_STARTERS.map((tpl) => (
+              <button
+                key={tpl.label}
+                type="button"
+                onClick={() => {
+                  setTitle(tpl.title);
+                  setDescription(tpl.description);
+                  setCategory(tpl.category);
+                }}
+                className="min-h-[36px] px-3 py-1.5 text-[13px] font-medium text-[#262626] bg-[#F5F6F0] hover:bg-[#EDF5DE] border border-[#E7E9E1] hover:border-[#CFE4A8] hover:text-[#426B00] rounded-xl whitespace-nowrap shrink-0 transition-colors"
+              >
+                {tpl.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {error && (
-          <div role="alert" className="bg-red-50 border border-red-200 text-red-800 text-xs px-3.5 py-2.5 rounded-lg">
+          <div role="alert" className="bg-[#FDF1F1] border border-[#F3C5C5] text-[#B33A3A] text-[13px] px-3.5 py-2.5 rounded-xl">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="req-title" className="block text-xs font-medium text-[#2A2222] mb-1.5">
-              หัวข้อคำขอ (4–120 ตัวอักษร)
+            <label htmlFor="req-title" className="block text-[13px] font-semibold text-[#262626] mb-1.5">
+              หัวข้อคำร้อง (4–120 ตัวอักษร) <span className="text-[#DC5555]">*</span>
             </label>
             <input
               id="req-title"
@@ -124,13 +253,14 @@ export const RequestFormModal: React.FC<RequestFormModalProps> = ({
               placeholder="เช่น เครื่องพิมพ์ชั้น 3 พิมพ์ไม่ออก หรือ ขอรีเซ็ตรหัสผ่าน ERP"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-[#E5E6DE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#75B900]/40"
+              className="w-full min-h-[44px] px-3.5 py-2 text-[14px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] placeholder:text-[#737373] focus:bg-white focus:outline-none focus:border-[#426B00] focus:ring-2 focus:ring-[#76B900]/20 transition-colors"
             />
           </div>
 
           <div>
-            <label htmlFor="req-desc" className="block text-xs font-medium text-[#2A2222] mb-1.5">
-              รายละเอียดปัญหาหรือสิ่งที่ต้องการดำเนินการ (อย่างน้อย 10 ตัวอักษร)
+            <label htmlFor="req-desc" className="block text-[13px] font-semibold text-[#262626] mb-1.5">
+              รายละเอียดปัญหาหรือสิ่งที่ต้องการดำเนินการ (อย่างน้อย 10 ตัวอักษร){' '}
+              <span className="text-[#DC5555]">*</span>
             </label>
             <textarea
               id="req-desc"
@@ -141,20 +271,20 @@ export const RequestFormModal: React.FC<RequestFormModalProps> = ({
               placeholder="อธิบายอาการ สถานที่ หรือกำหนดเวลาที่ต้องการ (หลีกเลี่ยงการกรอกรหัสผ่านส่วนตัวลงในข้อความ)"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-[#E5E6DE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#75B900]/40"
+              className="w-full px-3.5 py-2.5 text-[14px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] placeholder:text-[#737373] focus:bg-white focus:outline-none focus:border-[#426B00] focus:ring-2 focus:ring-[#76B900]/20 transition-colors"
             />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="req-cat" className="block text-xs font-medium text-[#2A2222] mb-1.5">
-                หมวดหมู่ (ไม่บังคับ — ให้ AI เสนออัตโนมัติได้)
+              <label htmlFor="req-cat" className="block text-[13px] font-semibold text-[#262626] mb-1.5">
+                ประเภทคำร้อง (ไม่บังคับ)
               </label>
               <select
                 id="req-cat"
                 value={category}
                 onChange={(e) => setCategory(e.target.value as RequestCategory | '')}
-                className="w-full px-3 py-2 text-sm bg-white border border-[#E5E6DE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#75B900]/40"
+                className="w-full min-h-[44px] px-3.5 py-2 text-[14px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] focus:bg-white focus:outline-none focus:border-[#426B00] focus:ring-2 focus:ring-[#76B900]/20 transition-colors"
               >
                 <option value="">ให้ AI ช่วยจำแนกอัตโนมัติ</option>
                 {activeCategories.map((c) => (
@@ -166,14 +296,14 @@ export const RequestFormModal: React.FC<RequestFormModalProps> = ({
             </div>
 
             <div>
-              <label htmlFor="req-prio" className="block text-xs font-medium text-[#2A2222] mb-1.5">
+              <label htmlFor="req-prio" className="block text-[13px] font-semibold text-[#262626] mb-1.5">
                 ระดับความเร่งด่วน (ไม่บังคับ)
               </label>
               <select
                 id="req-prio"
                 value={priority}
                 onChange={(e) => setPriority(e.target.value as PriorityLevel | '')}
-                className="w-full px-3 py-2 text-sm bg-white border border-[#E5E6DE] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#75B900]/40"
+                className="w-full min-h-[44px] px-3.5 py-2 text-[14px] bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl text-[#262626] focus:bg-white focus:outline-none focus:border-[#426B00] focus:ring-2 focus:ring-[#76B900]/20 transition-colors"
               >
                 <option value="">ให้ AI ช่วยประเมินความเร่งด่วน</option>
                 <option value="High">เร่งด่วนสูง (High)</option>
@@ -184,64 +314,113 @@ export const RequestFormModal: React.FC<RequestFormModalProps> = ({
           </div>
 
           <div>
-            <label htmlFor="req-file" className="block text-xs font-medium text-[#2A2222] mb-1.5">
-              ไฟล์แนบประกอบคำขอ (PNG, JPG, WebP, PDF ไม่เกิน 2 MB)
+            <label htmlFor="req-file" className="block text-[13px] font-semibold text-[#262626] mb-1.5">
+              ไฟล์แนบประกอบคำร้อง (PNG, JPG, WebP, PDF ไม่เกิน 2 MB)
             </label>
-            <div className="flex items-center gap-3 border border-[#E5E6DE] rounded-lg p-3 bg-[#F8F9F4]">
-              <Paperclip className="w-4 h-4 text-[#503B3B] shrink-0" />
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragOver(false);
+                validateFile(e.dataTransfer.files?.[0] ?? null);
+              }}
+              className={`flex items-center justify-between gap-3 border-2 border-dashed rounded-xl p-3.5 transition-colors ${
+                dragOver
+                  ? 'border-[#76B900] bg-[#EDF5DE]'
+                  : 'border-[#E7E9E1] bg-[#F5F6F0] hover:border-[#CFE4A8]'
+              }`}
+            >
+              <div className="flex items-center gap-2.5 text-[13px] text-[#5C6258]">
+                <UploadCloud className="w-4 h-4 text-[#426B00] shrink-0" />
+                <span>ลากไฟล์มาวาง หรือเลือกไฟล์</span>
+              </div>
+              <label
+                htmlFor="req-file"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E7E9E1] bg-white text-[13px] font-semibold text-[#262626] cursor-pointer hover:bg-[#EDF5DE] hover:border-[#CFE4A8] transition-colors"
+              >
+                <Paperclip className="w-3.5 h-3.5 text-[#426B00]" />
+                <span>เลือกไฟล์</span>
+              </label>
               <input
+                ref={fileInputRef}
                 id="req-file"
                 type="file"
                 accept=".png,.jpg,.jpeg,.webp,.pdf"
-                onChange={handleFileChange}
-                className="text-xs text-[#503B3B] file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border file:border-[#E5E6DE] file:bg-white file:text-xs file:font-medium file:text-[#2A2222]"
+                onChange={(e) => validateFile(e.target.files?.[0] ?? null)}
+                className="sr-only"
               />
             </div>
             {file && (
-              <p className="mt-1.5 text-xs text-[#4B7A00]">
-                เลือกไฟล์แล้ว: {file.name} ({Math.max(1, Math.round(file.size / 1024))} KB)
-              </p>
+              <div className="mt-2 flex items-center justify-between gap-2 text-[13px] text-[#426B00] bg-[#EDF5DE] border border-[#CFE4A8] rounded-lg px-3 py-2">
+                <span className="truncate">
+                  เลือกไฟล์แล้ว: {file.name} ({Math.max(1, Math.round(file.size / 1024))} KB)
+                </span>
+                <button
+                  type="button"
+                  onClick={handleClearFile}
+                  className="text-[#737373] hover:text-[#DC5555] underline shrink-0"
+                >
+                  นำไฟล์ออก
+                </button>
+              </div>
             )}
           </div>
 
-          <div className="bg-[#F8F9F4] border border-[#E5E6DE] rounded-lg p-3.5 space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#2A2222]">
-              <ShieldAlert className="w-4 h-4 text-[#4B7A00] shrink-0" />
+          <div className="bg-[#F5F6F0] border border-[#E7E9E1] rounded-xl p-4 space-y-2">
+            <div className="flex items-center gap-2 text-[13px] font-semibold text-[#262626]">
+              <ShieldAlert className="w-4 h-4 text-[#426B00] shrink-0" />
               <span>การปกป้องข้อมูลส่วนบุคคลก่อนประมวลผลด้วย AI</span>
             </div>
-            <p className="text-xs text-[#503B3B] leading-relaxed">
+            <p className="text-[13px] text-[#5C6258] leading-relaxed">
               ระบบจะตัดข้อมูลส่วนบุคคล (เลขบัตรประชาชน อีเมล เบอร์โทร และรหัสลับ) ออกก่อนส่งให้ AI วิเคราะห์
-              ผลวิเคราะห์จาก AI เป็นเพียงข้อเสนอแนะและไม่สามารถอนุมัติหรือปิดคำขอได้จนกว่าผู้ดูแลจะยืนยัน
+              ผลวิเคราะห์จาก AI เป็นเพียงข้อเสนอแนะและไม่สามารถอนุมัติหรือปิดคำร้องได้จนกว่าผู้ดูแลจะยืนยัน
             </p>
-            <label className="flex items-center gap-2 text-xs text-[#2A2222] cursor-pointer pt-1">
+            <label className="flex items-center gap-2 text-[13px] text-[#262626] cursor-pointer pt-1">
               <input
                 type="checkbox"
                 checked={aiConsentAccepted}
                 onChange={(e) => setAiConsentAccepted(e.target.checked)}
-                className="rounded border-[#E5E6DE]"
+                className="rounded border-[#E7E9E1] accent-[#426B00] w-4 h-4"
               />
               <span>รับทราบการคัดกรองเบื้องต้นด้วย AI ภายใต้มาตรการปิดบังข้อมูลส่วนบุคคล</span>
             </label>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#E5E6DE]">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-semibold text-[#503B3B] hover:text-[#2A2222] border border-[#E5E6DE] rounded-lg"
-            >
-              ยกเลิก
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-4 py-2 text-xs font-semibold text-white bg-[#4B7A00] hover:bg-[#3D6400] disabled:opacity-60 rounded-lg"
-            >
-              {submitting ? 'กำลังส่งและคัดกรองคำขอ...' : 'ส่งคำขอเข้าสู่ระบบ'}
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#E7E9E1]">
+            {title || description || category || priority ? (
+              <button
+                type="button"
+                onClick={handleClearDraft}
+                className="text-[13px] text-[#737373] hover:text-[#262626] underline"
+              >
+                ล้างข้อความร่าง
+              </button>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[42px] px-4 py-2 text-[13px] font-semibold text-[#5C6258] hover:text-[#262626] border border-[#E7E9E1] hover:bg-[#F5F6F0] rounded-xl whitespace-nowrap shrink-0 transition-colors"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="min-h-[42px] px-4 py-2 text-[13px] font-semibold text-white bg-[#426B00] hover:bg-[#355600] disabled:opacity-60 rounded-xl whitespace-nowrap shrink-0 transition-colors shadow-xs"
+              >
+                {submitting ? 'กำลังส่งและคัดกรองคำร้อง...' : 'ส่งคำร้องเข้าสู่ระบบ'}
+              </button>
+            </div>
           </div>
         </form>
-      </div>
+      </motion.div>
     </div>
   );
 };

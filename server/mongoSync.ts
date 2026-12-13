@@ -46,13 +46,22 @@ export class MongoPersistenceAdapter {
 
   async connectAndEnsureIndexes(): Promise<void> {
     this.client = new MongoClient(this.uri, {
-      serverSelectionTimeoutMS: 5000,
+      serverSelectionTimeoutMS: 8000,
       maxPoolSize: 20,
     });
-    await this.client.connect();
-    this.db = this.client.db(this.dbName);
-    this.connected = true;
-    this.lastError = null;
+    try {
+      await this.client.connect();
+      this.db = this.client.db(this.dbName);
+      this.connected = true;
+      this.lastError = null;
+    } catch (err) {
+      await this.client.close().catch(() => {});
+      this.client = null;
+      this.db = null;
+      this.connected = false;
+      this.lastError = err instanceof Error ? err.message : 'MongoDB connection failed';
+      throw err;
+    }
 
     await Promise.all([
       this.col<UserRecord>('users').createIndexes([
