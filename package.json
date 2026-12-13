@@ -9,9 +9,9 @@
   "scripts": {
     "dev": "tsx server.ts",
     "start": "node server.ts",
-    "build": "node scripts/build-vercel-api.mjs && vite build",
+    "build": "vite build && node scripts/build-vercel-api.mjs",
     "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
+    "clean": "rm -rf dist server.js .vercel/output",
     "lint": "tsc --noEmit"
   },
   "dependencies": {
