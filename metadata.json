@@ -1,0 +1,6 @@
+{
+  "name": "AI-Powered Employee Request Management",
+  "description": "ระบบจัดการคำขอพนักงานอัจฉริยะด้วย AI สำหรับวิเคราะห์ คัดกรอง มอบหมายงาน และติดตามเวิร์กโฟลว์ภายในองค์กร",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
