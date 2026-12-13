@@ -558,8 +558,17 @@ export default function App() {
     setUser(signedInUser);
     setAuthBannerNotice(null);
     setSelectedRequest(null);
-    await restoreUiAndLoadWorkspace(signedInUser);
-    pushToast(`เข้าสู่ระบบสำเร็จในฐานะ ${signedInUser.displayName}`);
+    try {
+      await restoreUiAndLoadWorkspace(signedInUser);
+      pushToast(`เข้าสู่ระบบสำเร็จในฐานะ ${signedInUser.displayName}`);
+    } catch (err) {
+      pushToast(
+        err instanceof Error
+          ? err.message
+          : 'เข้าสู่ระบบสำเร็จแล้ว แต่ไม่สามารถโหลดข้อมูลเริ่มต้นได้ กรุณารีเฟรชหน้าเว็บ',
+        'warning',
+      );
+    }
   };
 
   const handleLogout = async () => {

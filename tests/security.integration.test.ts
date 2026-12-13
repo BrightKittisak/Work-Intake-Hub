@@ -492,3 +492,43 @@ test('Rate limiting enforces 429 on repeated authentication attempts', async () 
     await srv.close();
   }
 });
+
+test('CSRF protection normalizes multi-hop X-Forwarded-Host while blocking mismatched Origin', async () => {
+  const srv = await startTestServer({ disableRateLimits: true });
+  try {
+    const mismatchRes = await fetch(`${srv.baseUrl}/api/auth/setup`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-Forwarded-Host': 'app.example.com:443, internal-proxy.local',
+        Origin: 'https://evil.example.com',
+      },
+      body: JSON.stringify({
+        adminDisplayName: 'Admin',
+        adminEmail: 'admin@company.local',
+        adminPassword: 'Admin#StrongPass2026',
+      }),
+    });
+    assert.equal(mismatchRes.status, 403);
+
+    const proxySetupRes = await fetch(`${srv.baseUrl}/api/auth/setup`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-Forwarded-Host': 'app.example.com:443, internal-proxy.local',
+        'X-Forwarded-Proto': 'https',
+        Origin: 'https://app.example.com',
+      },
+      body: JSON.stringify({
+        adminDisplayName: 'Admin',
+        adminEmail: 'admin@company.local',
+        adminPassword: 'Admin#StrongPass2026',
+      }),
+    });
+    assert.equal(proxySetupRes.status, 201);
+  } finally {
+    await srv.close();
+  }
+});

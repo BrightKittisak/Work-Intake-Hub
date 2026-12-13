@@ -465,6 +465,7 @@ export function createApp(options: CreateAppOptions = {}) {
       store.saveUser(user);
       const session = createSession(store, user.id);
       setSessionCookie(req, res, session.id);
+      await store.flushPersistence();
 
       store.appendAuditLog({
         userId: user.id,

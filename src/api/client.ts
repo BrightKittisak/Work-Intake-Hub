@@ -43,15 +43,23 @@ async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
     }
   }
 
-  const res = await fetch(url, {
-    ...init,
-    headers,
-    credentials: 'include',
-  });
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      ...init,
+      headers,
+      credentials: 'include',
+    });
+  } catch {
+    throw new ApiError(
+      0,
+      'ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ Backend ได้ (โปรดตรวจสอบเครือข่ายหรือสถานะเซิร์ฟเวอร์)',
+    );
+  }
 
   const contentType = res.headers.get('content-type') ?? '';
   const isJson = contentType.includes('application/json');
-  const data = isJson ? await res.json() : null;
+  const data = isJson ? await res.json().catch(() => null) : null;
 
   if (!res.ok) {
     if (res.status === 401 && onUnauthorizedCallback && !url.startsWith('/api/auth/')) {
@@ -59,7 +67,10 @@ async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
     }
     throw new ApiError(
       res.status,
-      data?.error ?? `เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์ (HTTP ${res.status})`,
+      data?.error ??
+        (isJson
+          ? `เกิดข้อผิดพลาดจากเซิร์ฟเวอร์ (HTTP ${res.status})`
+          : `ไม่สามารถเชื่อมต่อ API Backend ได้ (HTTP ${res.status} — เซิร์ฟเวอร์ไม่ตอบกลับเป็น JSON)`),
     );
   }
 

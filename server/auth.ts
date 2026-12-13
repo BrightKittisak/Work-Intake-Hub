@@ -206,9 +206,15 @@ export function csrfProtection(req: Request, res: Response, next: NextFunction):
 
   const origin = req.headers.origin;
   if (origin) {
-    const expectedHost = (req.headers['x-forwarded-host'] as string | undefined) ?? req.headers.host;
+    const rawExpectedHost =
+      (req.headers['x-forwarded-host'] as string | undefined) ?? req.headers.host;
+    const expectedHost = rawExpectedHost
+      ?.split(',')[0]
+      ?.trim()
+      .replace(/:(80|443)$/, '')
+      .toLowerCase();
     try {
-      const originHost = new URL(origin).host;
+      const originHost = new URL(origin).host.replace(/:(80|443)$/, '').toLowerCase();
       if (expectedHost && originHost !== expectedHost) {
         res.status(403).json({ error: 'CSRF check failed: origin mismatch' });
         return;

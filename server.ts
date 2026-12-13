@@ -30,7 +30,7 @@ async function startServer() {
   const hasBuiltDist = fs.existsSync(path.join(distDir, 'index.html'));
   const isProd =
     process.env.NODE_ENV === 'production' ||
-    (process.env.npm_lifecycle_event === 'start' && hasBuiltDist);
+    (hasBuiltDist && process.env.npm_lifecycle_event !== 'dev');
 
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
@@ -46,9 +46,17 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server listening on http://localhost:${PORT}`);
+  const server = app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server listening on http://localhost:${PORT} (mode=${isProd ? 'production' : 'development'})`);
   });
+
+  const shutdown = async () => {
+    server.close();
+    await defaultStore.closePersistence().catch(() => {});
+    process.exit(0);
+  };
+  process.once('SIGTERM', () => void shutdown());
+  process.once('SIGINT', () => void shutdown());
 }
 
 startServer().catch((err) => {
