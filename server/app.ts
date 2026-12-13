@@ -162,6 +162,14 @@ export function createApp(options: CreateAppOptions = {}) {
   // 1. Authentication & Workspace Setup Routes
   // ---------------------------------------------------------------------------
 
+  app.get('/api', (_req, res) => {
+    res.json({
+      ok: true,
+      service: 'Work Intake Hub API',
+      healthEndpoint: '/api/health',
+    });
+  });
+
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,

@@ -14,6 +14,7 @@ import {
   validateUploadFile,
 } from '../server/security';
 import { AppStore } from '../server/store';
+import { normalizeVercelRequestUrl } from '../server/vercelHandler';
 import { computeSlaSummary, evaluateRequestSla } from '../src/lib/sla';
 import type { EmployeeRequest } from '../src/types/request';
 
@@ -263,3 +264,21 @@ test('AppStore.enforcePdpaRetention anonymizes closed requests >24m and prunes a
     fs.rmSync(tmpUploads, { recursive: true, force: true });
   }
 });
+
+test('normalizeVercelRequestUrl reconstructs /api subpaths and query parameters cleanly', () => {
+  assert.equal(normalizeVercelRequestUrl('/api/health'), '/api/health');
+  assert.equal(
+    normalizeVercelRequestUrl('/api/index?__vercel_path=health'),
+    '/api/health',
+  );
+  assert.equal(
+    normalizeVercelRequestUrl('/api/index?page=2&limit=20&__vercel_path=requests%2Freq-123'),
+    '/api/requests/req-123?page=2&limit=20',
+  );
+  assert.equal(
+    normalizeVercelRequestUrl('/api/index', { 'x-forwarded-uri': '/api/auth/status' }),
+    '/api/auth/status',
+  );
+  assert.equal(normalizeVercelRequestUrl('/api/index'), '/api');
+});
+
